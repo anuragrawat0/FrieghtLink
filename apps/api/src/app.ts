@@ -3,6 +3,8 @@ import multipart from "@fastify/multipart";
 import Fastify, { type FastifyPluginAsync, type FastifyServerOptions } from "fastify";
 import type { AppConfig } from "./config.js";
 import { registerModules } from "./modules/index.js";
+import type { BillingOptions } from "./modules/billing/routes.js";
+import { createStripeAdapter } from "./modules/billing/stripe.js";
 import { authPlugin } from "./plugins/auth.js";
 import { prismaPlugin } from "./plugins/prisma.js";
 import { configureRateLimit } from "./plugins/rate-limit.js";
@@ -16,7 +18,8 @@ declare module "fastify" {
   }
 }
 
-export function buildApp(config: AppConfig, modules: FastifyPluginAsync = registerModules) {
+export function buildApp(config: AppConfig, modules: FastifyPluginAsync<BillingOptions> = registerModules,
+  stripe = config.stripe ? createStripeAdapter(config.stripe) : null) {
   const options: FastifyServerOptions = {
     requestIdHeader: false,
     logger: config.nodeEnv !== "test" && {
@@ -62,6 +65,6 @@ export function buildApp(config: AppConfig, modules: FastifyPluginAsync = regist
     });
   }
 
-  app.register(modules, { prefix: "/api/v1" });
+  app.register(modules, { prefix: "/api/v1", stripe, webOrigin: config.webOrigin });
   return app;
 }

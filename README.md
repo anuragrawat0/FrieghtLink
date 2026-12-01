@@ -27,6 +27,16 @@ The dev command starts PostgreSQL and waits for it to be healthy before launchin
 
 Open [FreightLink](http://localhost:3000). [API readiness](http://localhost:3001/api/v1/health) checks the PostgreSQL connection. Socket.IO runs at `/socket.io` on the API port.
 
+## Stripe sandbox Checkout
+
+Use a secret API key from your Stripe sandbox (`sk_test_`) as `STRIPE_SECRET_KEY` in `.env`. Sign in with `stripe login` and use `stripe switch` to select the same sandbox. Start forwarding before paying an invoice.
+
+```sh
+stripe listen --events 'checkout.session.completed,checkout.session.expired' --forward-to localhost:3001/api/v1/webhooks/stripe
+```
+
+Add the signing secret from that listener as `STRIPE_WEBHOOK_SECRET` in `.env`, then restart the API. Keep the listener running while testing. As the shipper, open an issued invoice, choose **Pay with Stripe**, and use test card `4242 4242 4242 4242` with a future expiry and any three-digit CVC. The invoice shows **Paid** after the API verifies the webhook, and the carrier can see the payout statement. Leaving both Stripe settings empty keeps the rest of the app available.
+
 ## Run tests
 
 Run `npm test` from the workspace root for unit tests. For database integration tests, set `TEST_POSTGRES_PASSWORD` and use the same URL-safe password in `TEST_DATABASE_URL`. Keep the database and user named `freightlink_test`.
@@ -51,4 +61,6 @@ Add each business module as a Fastify plugin in [`apps/api/src/modules/index.ts`
 
 ## Known limitations
 
+- Carrier-entered delivery arrival times are trusted in the demo.
+- A verified Stripe success for a failed attempt is acknowledged and logged as a warning. Only a pending attempt can settle an invoice.
 - Docker can present multiple callers to Fastify under one shared IP, so they share the same registration or login rate-limit bucket. Each IPv6 address has its own bucket, so a caller rotating IPv6 addresses can use separate buckets.

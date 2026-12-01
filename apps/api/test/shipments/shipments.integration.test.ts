@@ -76,13 +76,13 @@ function pod(user: Account, path: string, key: string, photo = png) {
   } });
 }
 
-async function assignment() {
+async function assignment(pickupReadyMinutes = 0) {
   const shipper = await account("SHIPPER");
   const carrier = await account("CARRIER");
   const load = await app.prisma.load.create({ data: {
     shipperId: shipper.id, status: "OPEN", description: "Tracking test load", pickupCity: "Pickup", pickupRegion: "NY",
     pickupLat: 0, pickupLng: 0, deliveryCity: "Delivery", deliveryRegion: "MA", deliveryLat: 0, deliveryLng: 1,
-    pickupReadyAt: new Date(assignedAt), deliveryBy: new Date(assignedAt + 86_400_000),
+    pickupReadyAt: new Date(assignedAt + pickupReadyMinutes * 60_000), deliveryBy: new Date(assignedAt + 86_400_000),
   } });
   const bid = await request(carrier, `/loads/${load.id}/bids`, { amountCents: 115_000 });
   expect(bid.statusCode, bid.body).toBe(201);
@@ -95,6 +95,21 @@ async function assignment() {
   });
   return { shipper, carrier, load, id, path: `/shipments/${id}`, track: `/shipments/${id}/checkpoints` };
 }
+
+it.each([[210, 1_800, 2_500], [30, 0, 0]])("uses the ready time for pickup detention when departure is at minute %d", async (departure, billableSeconds, amountCents) => {
+  const { shipper, carrier, path, track } = await assignment(60);
+  for (const checkpoint of [event("PICKUP_ARRIVAL", 1), event("PICKED_UP", departure), event("DELIVERY_ARRIVAL", departure + 1)]) {
+    const response = await request(carrier, track, checkpoint);
+    expect(response.statusCode, response.body).toBe(201);
+  }
+  const delivered = await pod(carrier, path, randomUUID());
+  expect(delivered.statusCode, delivered.body).toBe(201);
+  const detail = await request(shipper, `/invoices/${delivered.json().data.invoice.id}`);
+  expect(detail.statusCode, detail.body).toBe(200);
+  expect(detail.json().data.detentionCharges[0]).toMatchObject({
+    stop: "PICKUP", arrivedAt: "2026-01-01T00:01:00.000Z", billableSeconds, amountCents,
+  });
+});
 
 it("scopes shipment reads and enforces checkpoint order, input, time, replay, and ETA", async () => {
   const { shipper, carrier, load, path, track } = await assignment();

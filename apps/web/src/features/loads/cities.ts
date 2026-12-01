@@ -54,3 +54,27 @@ export const cities = [
   ["Tucson", "AZ", 32.2226, -110.9747],
   ["Washington", "DC", 38.9072, -77.0369],
 ] as const;
+
+export function nearestCity(latitude: number, longitude: number) {
+  const radiansPerDegree = Math.PI / 180;
+  const latitudeRadians = latitude * radiansPerDegree;
+  const longitudeRadians = longitude * radiansPerDegree;
+  let nearest: (typeof cities)[number] = cities[0];
+  let closestDistance = Infinity;
+
+  for (const city of cities) {
+    const [, , cityLat, cityLng] = city;
+    const cityLatitude = cityLat * radiansPerDegree;
+    const latitudeDelta = cityLatitude - latitudeRadians;
+    const longitudeDelta = cityLng * radiansPerDegree - longitudeRadians;
+    const haversine = Math.sin(latitudeDelta / 2) ** 2 +
+      Math.cos(latitudeRadians) * Math.cos(cityLatitude) * Math.sin(longitudeDelta / 2) ** 2;
+    const distance = 2 * 6_371 * Math.asin(Math.sqrt(Math.min(1, haversine)));
+    if (distance < closestDistance) {
+      nearest = city;
+      closestDistance = distance;
+    }
+  }
+
+  return `${nearest[0]}, ${nearest[1]}`;
+}

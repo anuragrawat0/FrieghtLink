@@ -4,13 +4,19 @@ import { useState, type FormEvent } from "react";
 import { useRequestScope } from "../../lib/use-request-scope";
 import { checkpointLabels, type Checkpoint, type ShipmentDetail, type TrackingKind } from "./types";
 
+const gpsSteps = 9;
+
 export function CarrierTracking({ shipment, checkpoints, onChange }: {
   shipment: ShipmentDetail; checkpoints: Checkpoint[]; onChange: () => void;
 }) {
   const { json } = useRequestScope();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const last = checkpoints.at(-1)?.kind;
+  const [confirmation, setConfirmation] = useState<{ checkpointId: string; proceed: () => void } | null>(null);
+  const latestCheckpoint = checkpoints.at(-1);
+  const last = latestCheckpoint?.kind;
+  const pending = confirmation?.checkpointId === latestCheckpoint?.id ? confirmation : null;
+  const blocked = busy || pending !== null;
   const gpsCount = checkpoints.filter((checkpoint) => checkpoint.kind === "GPS").length;
   const { id, load } = shipment;
 
@@ -29,21 +35,38 @@ export function CarrierTracking({ shipment, checkpoints, onChange }: {
   }
 
   function record(kind: TrackingKind) {
-    const step = Math.min(1, (gpsCount + 1) / 4);
+    const step = Math.min(1, (gpsCount + 1) / gpsSteps);
+    function coordinate(start: number, end: number, bound: number) {
+      if (step === 1) return end;
+      const offset = (Math.random() - 0.5) * 0.6;
+      return Math.max(-bound, Math.min(bound, start + (end - start) * step + offset));
+    }
     const coordinates = kind === "GPS" ? {
-      latitude: load.pickupLat + (load.deliveryLat - load.pickupLat) * step,
-      longitude: load.pickupLng + (load.deliveryLng - load.pickupLng) * step,
+      latitude: coordinate(load.pickupLat, load.deliveryLat, 90),
+      longitude: coordinate(load.pickupLng, load.deliveryLng, 180),
     } : {};
     submit(`/shipments/${id}/checkpoints`, JSON.stringify({
       clientEventId: crypto.randomUUID(), kind, occurredAt: new Date().toISOString(), ...coordinates,
     }));
   }
 
+  function askToConfirm(proceed: () => void) {
+    if (latestCheckpoint && !blocked) setConfirmation({ checkpointId: latestCheckpoint.id, proceed });
+  }
+
+  function continueUpdate() {
+    if (!pending || busy) return;
+    setConfirmation(null);
+    pending.proceed();
+  }
+
   function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const body = new FormData(event.currentTarget);
-    body.set("clientEventId", crypto.randomUUID());
-    submit(`/shipments/${id}/pod`, body);
+    askToConfirm(() => {
+      body.set("clientEventId", crypto.randomUUID());
+      submit(`/shipments/${id}/pod`, body);
+    });
   }
 
   const inTransit = last === "PICKED_UP" || last === "GPS";
@@ -52,15 +75,20 @@ export function CarrierTracking({ shipment, checkpoints, onChange }: {
   return <section>
     <h2>Record tracking</h2>
     {error && <p role="alert">{error}</p>}
-    {last === "ASSIGNED" && <button disabled={busy} onClick={() => record("PICKUP_ARRIVAL")}>{checkpointLabels.PICKUP_ARRIVAL}</button>}
-    {last === "PICKUP_ARRIVAL" && <button disabled={busy} onClick={() => record("PICKED_UP")}>{checkpointLabels.PICKED_UP}</button>}
+    {last === "ASSIGNED" && <button disabled={blocked} onClick={() => record("PICKUP_ARRIVAL")}>{checkpointLabels.PICKUP_ARRIVAL}</button>}
+    {last === "PICKUP_ARRIVAL" && <button disabled={blocked} onClick={() => askToConfirm(() => record("PICKED_UP"))}>{checkpointLabels.PICKED_UP}</button>}
     {inTransit && <>
-      <button disabled={busy || gpsCount >= 4} onClick={() => record("GPS")}>Simulate GPS</button>{" "}
-      <button disabled={busy} onClick={() => record("DELIVERY_ARRIVAL")}>{checkpointLabels.DELIVERY_ARRIVAL}</button>
+      <button disabled={blocked || gpsCount >= gpsSteps} onClick={() => record("GPS")}>Simulate GPS</button>{" "}
+      <button disabled={blocked} onClick={() => askToConfirm(() => record("DELIVERY_ARRIVAL"))}>{checkpointLabels.DELIVERY_ARRIVAL}</button>
     </>}
     {last === "DELIVERY_ARRIVAL" && <form onSubmit={upload}>
-      <label>Proof of delivery photo <input type="file" name="file" accept="image/jpeg,image/png" required /></label>{" "}
-      <button disabled={busy}>Upload proof of delivery</button>
+      <label>Proof of delivery photo <input type="file" name="file" accept="image/jpeg,image/png" disabled={blocked} required /></label>{" "}
+      <button disabled={blocked}>Upload proof of delivery</button>
     </form>}
+    {pending && <div role="group" aria-label="Confirm tracking update">
+      <p>This can't be undone. Continue?</p>
+      <button type="button" onClick={() => setConfirmation(null)} autoFocus>Cancel</button>{" "}
+      <button type="button" onClick={continueUpdate}>Continue</button>
+    </div>}
   </section>;
 }
