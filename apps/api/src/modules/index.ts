@@ -1,4 +1,5 @@
 import type { FastifyPluginAsync } from "fastify";
+import { analyticsRoutes } from "./analytics/routes.js";
 import { authRoutes } from "./auth/routes.js";
 import { bidRoutes } from "./bids/routes.js";
 import { billingRoutes, type BillingOptions } from "./billing/routes.js";
@@ -16,4 +17,5 @@ export const registerModules: FastifyPluginAsync<BillingOptions> = async (app, b
   app.register(bidRoutes);
   app.register(shipmentRoutes);
   app.register(billingRoutes, { stripe: billing.stripe, webOrigin: billing.webOrigin });
+  app.register(analyticsRoutes);
 };

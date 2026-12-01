@@ -13,6 +13,7 @@
     "test": "npm run test --workspace @freightlink/api",
     "test:db": "npm run test:db --workspace @freightlink/api",
     "typecheck": "npm run typecheck --workspaces",
+    "seed:sample": "npm run --silent seed:sample --workspace @freightlink/api",
     "db:validate": "npm run db:validate --workspace @freightlink/api",
     "db:deploy": "npm run db:deploy --workspace @freightlink/api"
   }

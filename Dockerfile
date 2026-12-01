@@ -12,6 +12,7 @@ RUN npm ci --no-audit --no-fund
 
 FROM dependencies AS api
 COPY --chown=node:node apps/api/ apps/api/
+COPY --chown=node:node apps/web/src/features/loads/cities.ts apps/web/src/features/loads/
 RUN chown node:node apps/api && install -d -o node -g node /app/uploads
 USER node
 RUN npm run build --workspace @freightlink/api

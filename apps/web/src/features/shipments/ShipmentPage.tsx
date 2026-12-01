@@ -132,11 +132,12 @@ export function ShipmentPage({ shipmentId, role }: { shipmentId: string; role: S
     <section>
       <h2>Checkpoint timeline</h2>
       <ol>{checkpoints.map(({ id, kind, occurredAt, latitude, longitude }) => {
-        const city = kind === "GPS" && latitude !== null && longitude !== null ? nearestCity(latitude, longitude) : null;
+        const hasPosition = kind === "GPS" && latitude !== null && longitude !== null;
         return <li key={id}>
-          {city ? <span>{checkpointLabels[kind]} · near {city}</span> : checkpointLabels[kind]}
+          {hasPosition
+            ? <span title={`${latitude.toFixed(4)}, ${longitude.toFixed(4)}`}>{checkpointLabels[kind]} · near {nearestCity(latitude, longitude)}</span>
+            : checkpointLabels[kind]}
           {" · "}<time dateTime={occurredAt}>{displayTime(occurredAt)}</time>
-          {latitude !== null && longitude !== null && <>{" "}<small>({latitude.toFixed(4)}, {longitude.toFixed(4)})</small></>}
         </li>;
       })}</ol>
     </section>

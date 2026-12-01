@@ -39,6 +39,13 @@ export async function markInvoicePaid(tx: Prisma.TransactionClient, invoiceId: s
   if (count !== 1) throw new Error("Expected one issued invoice to settle.");
 }
 
+export async function settleInvoice(tx: Prisma.TransactionClient, invoice: Invoice, payment: Payment, paidAt: Date) {
+  await markInvoicePaid(tx, invoice.id, paidAt);
+  return tx.carrierPayoutStatement.create({
+    data: { invoiceId: invoice.id, paymentId: payment.id, amountCents: invoice.totalCents, currency: invoice.currency, createdAt: paidAt },
+  });
+}
+
 export function toInvoiceDto(invoice: Invoice) {
   const { id, shipmentId, status, currency, linehaulCents, detentionCents, totalCents, issuedAt, paidAt } = invoice;
   return { id, shipmentId, status, currency, linehaulCents, detentionCents, totalCents,
