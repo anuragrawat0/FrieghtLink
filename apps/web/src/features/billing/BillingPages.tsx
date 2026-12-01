@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { connectSocket } from "../../lib/socket";
 import { useRequestScope } from "../../lib/use-request-scope";
 import { formatRate } from "../bids/types";
@@ -97,6 +97,8 @@ export function ShipperInvoice({ invoiceId, checkout }: { invoiceId: string; che
   const [paying, setPaying] = useState(false);
   const { json } = useRequestScope();
   const { json: write } = useRequestScope();
+  const { json: checkReturn } = useRequestScope();
+  const checkedReturn = useRef(false);
   const path = `/invoices/${invoiceId}` as const;
   const refresh = useCallback(() => {
     json<InvoiceDetail>(path, {
@@ -105,6 +107,13 @@ export function ShipperInvoice({ invoiceId, checkout }: { invoiceId: string; che
     });
   }, [json, path]);
   useBillingRefresh(refresh, "invoice:updated", invoiceId, "payment:updated");
+
+  const awaitingPayment = invoice?.status === "ISSUED" && invoice.latestPayment?.status === "PENDING";
+  useEffect(() => {
+    if (checkout !== "success" || !awaitingPayment || checkedReturn.current) return;
+    checkedReturn.current = true;
+    checkReturn(`${path}/checkout`, { init: { method: "POST" }, onSuccess: refresh, onError: refresh });
+  }, [awaitingPayment, checkout, checkReturn, path, refresh]);
 
   function pay() {
     setPaying(true);

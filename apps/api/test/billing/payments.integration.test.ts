@@ -164,6 +164,70 @@ it("settles once, emits once after commit, and scopes invoice and payout reads",
   }
 });
 
+it("settles a paid stored session through Checkout and acknowledges the later webhook without repeating settlement", async () => {
+  const { shipper, carrier, invoice, path, checkout } = await fixture();
+  const paid = completed(sessionFrom(await checkout()));
+  sessions.set(paid.id, paid);
+  const emit = vi.spyOn(app, "emitToUser");
+  try {
+    const recovered = await checkout();
+    expect(recovered.statusCode, recovered.body).toBe(409);
+    expect(recovered.json().error.code).toBe("INVOICE_ALREADY_PAID");
+    const payment = await app.prisma.payment.findFirstOrThrow({ where: { invoiceId: invoice.id } });
+    expect(payment).toMatchObject({ status: "SUCCEEDED", stripePaymentIntentId: paid.payment_intent, resolvedAt: expect.any(Date) });
+    expect((await request(shipper, path)).json().data).toMatchObject({
+      status: "PAID", paidAt: payment.resolvedAt?.toISOString(), latestPayment: { id: payment.id, status: "SUCCEEDED" },
+    });
+    const payout = await app.prisma.carrierPayoutStatement.findUniqueOrThrow({ where: { invoiceId: invoice.id } });
+    expect(payout).toMatchObject({ paymentId: payment.id, amountCents: invoice.totalCents, currency: invoice.currency });
+
+    const delivered = await webhook(paid);
+    expect(delivered.statusCode, delivered.body).toBe(200);
+    expect(delivered.json()).toEqual({ data: { received: true } });
+    expect(await app.prisma.carrierPayoutStatement.findMany({ where: { invoiceId: invoice.id } })).toEqual([payout]);
+    expect(await app.prisma.payment.findMany({ where: { invoiceId: invoice.id } })).toEqual([payment]);
+    expect(emit.mock.calls).toEqual([
+      [shipper.id, "payment:updated", { invoiceId: invoice.id, paymentId: payment.id, status: "SUCCEEDED" }],
+      [shipper.id, "invoice:updated", { invoiceId: invoice.id, shipmentId: invoice.shipmentId, status: "PAID" }],
+      [carrier.id, "invoice:updated", { invoiceId: invoice.id, shipmentId: invoice.shipmentId, status: "PAID" }],
+      [carrier.id, "payout:created", { statementId: payout.id, invoiceId: invoice.id }],
+    ]);
+    expect(stripe.createSession).toHaveBeenCalledTimes(1);
+  } finally {
+    emit.mockRestore();
+  }
+});
+
+it("settles once when the webhook races the Checkout session check", async () => {
+  const { invoice, checkout } = await fixture();
+  const paid = completed(sessionFrom(await checkout()));
+  sessions.set(paid.id, paid);
+  const [retry, delivered] = await Promise.all([checkout(), webhook(paid)]);
+  expect(retry.statusCode, retry.body).toBe(409);
+  expect(retry.json().error.code).toBe("INVOICE_ALREADY_PAID");
+  expect(delivered.statusCode, delivered.body).toBe(200);
+  expect(await app.prisma.payment.findMany({ where: { invoiceId: invoice.id } })).toEqual([
+    expect.objectContaining({ status: "SUCCEEDED", stripePaymentIntentId: paid.payment_intent }),
+  ]);
+  expect(await app.prisma.carrierPayoutStatement.count({ where: { invoiceId: invoice.id } })).toBe(1);
+});
+
+it("leaves a pending payment intact when a retrieved paid session fails validation", async () => {
+  const { invoice, checkout } = await fixture();
+  const paid = completed(sessionFrom(await checkout()));
+  for (const invalid of [{ ...paid, amount_total: invoice.totalCents + 1 }, { ...paid, payment_intent: null }]) {
+    sessions.set(paid.id, invalid);
+    const retry = await checkout();
+    expect(retry.statusCode, retry.body).toBe(503);
+    expect(retry.json().error.code).toBe("CHECKOUT_UNAVAILABLE");
+  }
+  expect(await app.prisma.invoice.findUnique({ where: { id: invoice.id } })).toMatchObject({ status: "ISSUED" });
+  expect(await app.prisma.payment.findMany({ where: { invoiceId: invoice.id } })).toEqual([
+    expect.objectContaining({ status: "PENDING" }),
+  ]);
+  expect(await app.prisma.carrierPayoutStatement.count({ where: { invoiceId: invoice.id } })).toBe(0);
+});
+
 it("rejects a bad signature and signed sessions with the wrong amount, invoice or mode", async () => {
   const { invoice, checkout } = await fixture();
   const success = completed(sessionFrom(await checkout()));

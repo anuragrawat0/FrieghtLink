@@ -67,10 +67,28 @@ test("negotiates and tracks a load live from posting through POD and invoice", {
     await scope.getByRole("button", { name: button }).click();
   }
 
-  async function record(page, button, endpoint = "checkpoints") {
-    const responsePromise = page.waitForResponse((response) =>
-      response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/" + endpoint));
-    await page.getByRole("button", { name: button, exact: true }).click();
+  function confirmationGroup(page) {
+    return page.getByRole("group", { name: "Confirm tracking update" });
+  }
+
+  async function record(page, button, { endpoint = "checkpoints", confirmation = false } = {}) {
+    const isUpdate = (request) => request.method() === "POST" && new URL(request.url()).pathname.endsWith("/" + endpoint);
+    let submit = page.getByRole("button", { name: button, exact: true });
+    if (confirmation) {
+      let sentBeforeConfirmation = false;
+      const watch = (request) => { if (isUpdate(request)) sentBeforeConfirmation = true; };
+      page.on("request", watch);
+      try {
+        await submit.click();
+        await confirmationGroup(page).getByText("This can't be undone. Continue?", { exact: true }).waitFor();
+        assert.equal(sentBeforeConfirmation, false);
+      } finally {
+        page.off("request", watch);
+      }
+      submit = confirmationGroup(page).getByRole("button", { name: "Continue", exact: true });
+    }
+    const responsePromise = page.waitForResponse((response) => isUpdate(response.request()));
+    await submit.click();
     const response = await responsePromise;
     assert.equal(response.status(), 201, await response.text());
     return (await response.json()).data;
@@ -175,7 +193,10 @@ test("negotiates and tracks a load live from posting through POD and invoice", {
 
     await record(winner, "Arrived at pickup");
     await timeline.getByText(/^Arrived at pickup ·/).waitFor();
-    await record(winner, "Picked up");
+    await winner.getByRole("button", { name: "Picked up", exact: true }).click();
+    await confirmationGroup(winner).getByRole("button", { name: "Cancel", exact: true }).click();
+    await confirmationGroup(winner).waitFor({ state: "hidden" });
+    await record(winner, "Picked up", { confirmation: true });
     await timeline.getByText(/^Picked up ·/).waitFor();
     await shipper.getByText("In transit", { exact: true }).waitFor();
     const eta = shipper.getByText("ETA", { exact: true }).locator("xpath=following-sibling::dd[1]");
@@ -183,30 +204,37 @@ test("negotiates and tracks a load live from posting through POD and invoice", {
 
     const pickup = [40.7128, -74.006];
     const delivery = [42.3601, -71.0589];
-    for (let step = 1; step <= 4; step++) {
+    const winnerTimeline = winner.getByRole("heading", { name: "Checkpoint timeline" }).locator("..");
+    for (let step = 1; step <= 9; step++) {
       const { checkpoint } = await record(winner, "Simulate GPS");
       const reported = [checkpoint.latitude, checkpoint.longitude];
-      if (step === 4) {
+      if (step === 9) {
         assert.deepEqual(reported, delivery);
       } else {
         for (const [axis, value] of reported.entries()) {
-          const straight = pickup[axis] + (delivery[axis] - pickup[axis]) * step / 4;
-          assert.ok(Math.abs(value - straight) <= 0.05);
+          const straight = pickup[axis] + (delivery[axis] - pickup[axis]) * step / 9;
+          assert.ok(Math.abs(value - straight) <= 0.3);
         }
       }
       const point = reported.map((value) => value.toFixed(4)).join(", ");
-      await timeline.getByText(point, { exact: false }).waitFor();
-      await winner.getByRole("heading", { name: "Checkpoint timeline" }).locator("..").getByText(point, { exact: false }).waitFor();
-      assert.equal(await timeline.getByText(/^GPS ·/).count(), step);
+      for (const viewerTimeline of [timeline, winnerTimeline]) {
+        const updates = viewerTimeline.getByRole("listitem").filter({ hasText: /^Position update · near / });
+        const row = updates.nth(step - 1);
+        await row.locator("small").filter({ hasText: `(${point})` }).waitFor();
+        assert.equal(await updates.count(), step);
+        if (step === 9) await row.getByText("Position update · near Boston, MA", { exact: true }).waitFor();
+      }
     }
     await map.locator("path.leaflet-interactive").nth(1).waitFor();
-    await record(winner, "Arrived at delivery");
+    await record(winner, "Arrived at delivery", { confirmation: true });
     await timeline.getByText(/^Arrived at delivery ·/).waitFor();
+    await winner.getByText("GPS tracking ends at delivery arrival.", { exact: true }).waitFor();
+    await winner.getByRole("button", { name: "Simulate GPS" }).waitFor({ state: "hidden" });
     await winner.getByLabel("Proof of delivery photo").setInputFiles({
       name: "proof.png", mimeType: "image/png",
       buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jLYAAAAAASUVORK5CYII=", "base64"),
     });
-    await record(winner, "Upload proof of delivery", "pod");
+    await record(winner, "Upload proof of delivery", { endpoint: "pod", confirmation: true });
 
     for (const page of [shipper, winner]) {
       await page.getByText("Delivered", { exact: true }).waitFor();

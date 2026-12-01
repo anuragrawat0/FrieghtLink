@@ -10,6 +10,7 @@ import { useRequestScope } from "../../lib/use-request-scope";
 import { formatRate } from "../bids/types";
 import { DetentionLines } from "../billing/BillingPages";
 import type { InvoiceDetail } from "../billing/types";
+import { nearestCity } from "../loads/cities";
 import { CarrierTracking } from "./CarrierTracking";
 import { checkpointLabels, shipmentStatus, type Checkpoint, type ShipmentDetail, type ShipmentRole } from "./types";
 
@@ -107,7 +108,8 @@ export function ShipmentPage({ shipmentId, role }: { shipmentId: string; role: S
   const trail = checkpoints.flatMap(({ latitude, longitude }): LatLngTuple[] =>
     latitude === null || longitude === null ? [] : [[latitude, longitude]]);
   const last = checkpoints.at(-1)?.kind;
-  const latest = last === "DELIVERY_ARRIVAL" || last === "DELIVERED" ? delivery : trail.at(-1) ?? pickup;
+  const gpsEnded = last === "DELIVERY_ARRIVAL" || last === "DELIVERED";
+  const latest = gpsEnded ? delivery : trail.at(-1) ?? pickup;
 
   return <>
     <nav aria-label="Shipment"><Link href={`/${role}/shipments`}>My shipments</Link>{" · "}
@@ -125,13 +127,18 @@ export function ShipmentPage({ shipmentId, role }: { shipmentId: string; role: S
     </dl>
     {error && <p role="alert">{error}</p>}
     <ShipmentMap pickup={pickup} delivery={delivery} trail={trail} latest={latest} />
+    {gpsEnded && <p>GPS tracking ends at delivery arrival.</p>}
     {role === "carrier" && <CarrierTracking shipment={shipment} checkpoints={checkpoints} onChange={refresh} />}
     <section>
       <h2>Checkpoint timeline</h2>
-      <ol>{checkpoints.map((checkpoint) => <li key={checkpoint.id}>
-        {checkpointLabels[checkpoint.kind]}{" · "}<time dateTime={checkpoint.occurredAt}>{displayTime(checkpoint.occurredAt)}</time>
-        {checkpoint.latitude !== null && checkpoint.longitude !== null && <> ({checkpoint.latitude.toFixed(4)}, {checkpoint.longitude.toFixed(4)})</>}
-      </li>)}</ol>
+      <ol>{checkpoints.map(({ id, kind, occurredAt, latitude, longitude }) => {
+        const city = kind === "GPS" && latitude !== null && longitude !== null ? nearestCity(latitude, longitude) : null;
+        return <li key={id}>
+          {city ? <span>{checkpointLabels[kind]} · near {city}</span> : checkpointLabels[kind]}
+          {" · "}<time dateTime={occurredAt}>{displayTime(occurredAt)}</time>
+          {latitude !== null && longitude !== null && <>{" "}<small>({latitude.toFixed(4)}, {longitude.toFixed(4)})</small></>}
+        </li>;
+      })}</ol>
     </section>
     {shipment.proofOfDelivery && <button type="button" onClick={downloadProof}>Download proof of delivery</button>}
     {downloadError && <p role="alert">{downloadError}</p>}

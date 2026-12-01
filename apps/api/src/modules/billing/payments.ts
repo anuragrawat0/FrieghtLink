@@ -47,6 +47,10 @@ function isExpired(session: CheckoutSession) {
   return session.status === "expired" && session.payment_status === "unpaid";
 }
 
+function isCompleteAndPaid(session: CheckoutSession) {
+  return session.status === "complete" && session.payment_status === "paid";
+}
+
 function expiredWithoutSession(payment: Payment, now: Date) {
   return payment.stripeCheckoutSessionId === null && now > payment.checkoutExpiresAt;
 }
@@ -107,6 +111,11 @@ export async function startCheckout(app: FastifyInstance, stripe: StripeAdapter 
   while (payment.stripeCheckoutSessionId) {
     const session = await providerSession(stripe.retrieveSession(payment.stripeCheckoutSessionId));
     if (!matchesSession(session, payment, invoice)) throw checkoutUnavailable();
+    if (isCompleteAndPaid(session)) {
+      await applyStripeSession(app, session, { succeeded: true, expired: false, expectedPayment: payment });
+      await readPayableInvoice(app.prisma, user, invoiceId);
+      throw checkoutUnavailable();
+    }
     if (isExpired(session)) {
       ({ invoice, payment } = await reservePayment(app, user, invoiceId, session));
       continue;
@@ -156,33 +165,44 @@ export async function processStripeWebhook(app: FastifyInstance, stripe: StripeA
   if (event?.type !== "checkout.session.completed" && event?.type !== "checkout.session.expired") return;
   if (event.livemode !== false) throw invalidWebhook();
   const session = checkoutSession(event.data?.object);
+  await applyStripeSession(app, session, {
+    succeeded: event.type === "checkout.session.completed" && isCompleteAndPaid(session),
+    expired: event.type === "checkout.session.expired" && isExpired(session),
+  });
+}
+
+async function applyStripeSession(app: FastifyInstance, session: CheckoutSession, { succeeded, expired, expectedPayment }: {
+  succeeded: boolean; expired: boolean; expectedPayment?: Pick<Payment, "id" | "invoiceId">;
+}) {
+  const invalidSession = expectedPayment ? checkoutUnavailable : invalidWebhook;
   const intent = typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id;
   const paymentIntentId = typeof intent === "string" && intent.length ? intent : undefined;
-  const succeeded = event.type === "checkout.session.completed" && session.status === "complete" && session.payment_status === "paid";
-  const expired = event.type === "checkout.session.expired" && isExpired(session);
   const result = await withSerializableTransaction(app.prisma, async (tx) => {
     const paymentId = session.metadata?.paymentId;
     const bySession = await tx.payment.findUnique({ where: { stripeCheckoutSessionId: session.id } });
-    if (session.metadata?.integration !== "freightlink" && !bySession) {
+    if (expectedPayment) {
+      if (paymentId !== expectedPayment.id || bySession?.id !== expectedPayment.id ||
+          bySession.invoiceId !== expectedPayment.invoiceId) throw invalidSession();
+    } else if (session.metadata?.integration !== "freightlink" && !bySession) {
       const reference = session.client_reference_id;
       if (!isUuid(reference) || !await tx.payment.count({ where: { id: reference } })) return;
-      throw invalidWebhook();
+      throw invalidSession();
     }
-    if (!isUuid(paymentId)) throw invalidWebhook();
+    if (!isUuid(paymentId)) throw invalidSession();
     const payment = await tx.payment.findUnique({ where: { id: paymentId }, include: {
       invoice: { include: { shipment: { select: { load: { select: { shipperId: true } }, carrierProfile: { select: { userId: true } } } } } },
     } });
     if (!payment || (bySession && bySession.id !== payment.id) || !matchesSession(session, payment, payment.invoice) ||
         (succeeded && (!paymentIntentId || (payment.stripePaymentIntentId && paymentIntentId !== payment.stripePaymentIntentId)))) {
-      throw invalidWebhook();
+      throw invalidSession();
     }
     const { invoice } = payment;
-    if (succeeded && payment.status === "FAILED") {
+    if (succeeded && payment.status === "FAILED" && !expectedPayment) {
       return { lateSuccess: true as const, paymentId: payment.id, invoiceId: invoice.id };
     }
     if (payment.status !== "PENDING" || invoice.status !== "ISSUED" || (!succeeded && !expired)) return;
     if (succeeded && await tx.payment.count({ where: { stripePaymentIntentId: paymentIntentId, id: { not: payment.id } } })) {
-      throw invalidWebhook();
+      throw invalidSession();
     }
 
     const resolvedAt = new Date();

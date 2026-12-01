@@ -29,5 +29,5 @@ export type Checkpoint = {
 export const shipmentStatus = { ASSIGNED: "Assigned", IN_TRANSIT: "In transit", DELIVERED: "Delivered" };
 export const checkpointLabels = {
   ASSIGNED: "Assigned", PICKUP_ARRIVAL: "Arrived at pickup", PICKED_UP: "Picked up",
-  GPS: "GPS", DELIVERY_ARRIVAL: "Arrived at delivery", DELIVERED: "Delivered",
+  GPS: "Position update", DELIVERY_ARRIVAL: "Arrived at delivery", DELIVERED: "Delivered",
 };
