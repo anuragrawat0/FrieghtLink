@@ -27,6 +27,14 @@ The dev command starts PostgreSQL and waits for it to be healthy before launchin
 
 Open [FreightLink](http://localhost:3000). [API readiness](http://localhost:3001/api/v1/health) checks the PostgreSQL connection. Socket.IO runs at `/socket.io` on the API port.
 
+## Seed sample data
+
+Set `DEMO_SAMPLE_PASSWORD` to a password of 12–128 characters in `.env` and start the stack to apply migrations. For local development, run `npm run seed:sample` from the workspace root. For the full Docker stack, run `docker compose exec api npm run seed:sample` so the placeholder files are saved to the API's upload volume. If you set the password after starting Docker, run `docker compose up -d api` before seeding.
+
+Use that password with `sample-shipper1@freightlink.test` through `sample-shipper3@freightlink.test`, or `sample-carrier1@freightlink.test` through `sample-carrier4@freightlink.test`. Shipper 1's newest invoice includes pickup detention. Sign in with the separately seeded admin account and choose **Analytics**, then **Sample**, to see the sample shipments.
+
+The sample seed skips quietly when the password is empty. Rerunning it preserves the original sample dates and passwords.
+
 ## Stripe sandbox Checkout
 
 Use a secret API key from your Stripe sandbox (`sk_test_`) as `STRIPE_SECRET_KEY` in `.env`. Sign in with `stripe login` and use `stripe switch` to select the same sandbox. Start forwarding before paying an invoice.

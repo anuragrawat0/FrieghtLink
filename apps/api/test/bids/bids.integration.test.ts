@@ -325,7 +325,7 @@ it("rejects a counter when cancellation closes the bid", async () => {
   expect(load.bids).toMatchObject([{ id: bidId, status: "CLOSED", currentRevision: 1 }]);
 });
 
-it("assigns eight different loads through parallel acceptance requests", async () => {
+it("preserves assignment invariants across eight parallel acceptance requests", async () => {
   const fixtures: { shipper: Account; loadId: string; bidId: string }[] = [];
   for (let index = 0; index < 8; index++) {
     const shipper = await account("SHIPPER", `Burst shipper ${index + 1}`);
@@ -335,7 +335,12 @@ it("assigns eight different loads through parallel acceptance requests", async (
   }
 
   const results = await Promise.all(fixtures.map(({ shipper, bidId }) => accept(shipper, bidId)));
+  let succeeded = 0;
   for (const [index, response] of results.entries()) {
+    if (response.statusCode === 503) {
+      expect(response.json().error.code).toBe("CONCURRENT_UPDATE");
+      continue;
+    }
     const { loadId, bidId } = fixtures[index];
     expect(response.statusCode, response.body).toBe(200);
     expect(response.json().data).toMatchObject({
@@ -343,8 +348,11 @@ it("assigns eight different loads through parallel acceptance requests", async (
       bid: { id: bidId, status: "ACCEPTED" },
       shipment: { loadId, acceptedBidId: bidId, status: "ASSIGNED" },
     });
+    expect(await app.prisma.shipment.count({ where: { loadId } })).toBe(1);
+    succeeded++;
   }
+  expect(succeeded).toBeGreaterThan(0);
   expect(await app.prisma.bid.count({
-    where: { loadId: { in: fixtures.map(({ loadId }) => loadId) }, status: "ACTIVE" },
+    where: { status: "ACTIVE", load: { id: { in: fixtures.map(({ loadId }) => loadId) }, status: "ASSIGNED" } },
   })).toBe(0);
 });

@@ -4,7 +4,7 @@ import type { AuthenticatedUser } from "../../plugins/auth.js";
 import { AppError } from "../../shared/errors.js";
 import { withSerializableTransaction } from "../../shared/transactions.js";
 import { isUuid } from "../../shared/uuid.js";
-import { markInvoicePaid, toPaymentDto } from "./service.js";
+import { settleInvoice, toPaymentDto } from "./service.js";
 import type { CheckoutSession, StripeAdapter } from "./stripe.js";
 
 function checkoutUnavailable() {
@@ -229,11 +229,4 @@ async function applyStripeSession(app: FastifyInstance, session: CheckoutSession
     app.emitToUser(carrierId, "invoice:updated", update);
     app.emitToUser(carrierId, "payout:created", { statementId: payout.id, invoiceId: invoice.id });
   }
-}
-
-async function settleInvoice(tx: Prisma.TransactionClient, invoice: Invoice, payment: Payment, paidAt: Date) {
-  await markInvoicePaid(tx, invoice.id, paidAt);
-  return tx.carrierPayoutStatement.create({
-    data: { invoiceId: invoice.id, paymentId: payment.id, amountCents: invoice.totalCents, currency: invoice.currency, createdAt: paidAt },
-  });
 }
