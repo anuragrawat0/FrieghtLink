@@ -1,12 +1,13 @@
 import { InvoiceStatus, PaymentStatus, StopType } from "../../generated/prisma/enums.js";
-import { objectSchema, timestamp, uuid } from "../../shared/http-schemas.js";
+import { limit, objectSchema, offset, pageMeta, timestamp, uuid } from "../../shared/http-schemas.js";
 
 const cents = { type: "integer", minimum: 0 } as const;
 const nullableTime = { anyOf: [timestamp, { type: "null" }] } as const;
 const currency = { type: "string", const: "USD" } as const;
 
+const status = { type: "string", enum: Object.values(InvoiceStatus) } as const;
 export const invoice = objectSchema({
-  id: uuid, shipmentId: uuid, status: { type: "string", enum: Object.values(InvoiceStatus) },
+  id: uuid, shipmentId: uuid, status,
   currency, linehaulCents: cents, detentionCents: cents, totalCents: cents, issuedAt: timestamp, paidAt: nullableTime,
 });
 const detentionCharge = objectSchema({
@@ -18,7 +19,17 @@ const payment = objectSchema({
   createdAt: timestamp, checkoutExpiresAt: timestamp, resolvedAt: nullableTime,
 });
 export const invoiceParams = objectSchema({ invoiceId: uuid });
+export const payoutParams = objectSchema({ statementId: uuid });
+export const invoiceQuery = objectSchema({ limit, offset, status }, []);
+export const payoutQuery = objectSchema({ limit, offset }, []);
+const payout = objectSchema({ id: uuid, invoiceId: uuid, paymentId: uuid, currency, amountCents: cents,
+  createdAt: timestamp, carrierProfileId: uuid });
+export const invoiceListResponse = objectSchema({ data: { type: "array", items: invoice }, meta: pageMeta });
+export const payoutListResponse = objectSchema({ data: { type: "array", items: payout }, meta: pageMeta });
+export const payoutResponse = objectSchema({ data: payout });
 export const invoiceDetailResponse = objectSchema({ data: objectSchema({
   ...invoice.properties, detentionCharges: { type: "array", items: detentionCharge },
   latestPayment: { anyOf: [payment, { type: "null" }] },
 }) });
+export const checkoutResponse = objectSchema({ data: objectSchema({ payment, checkoutUrl: { type: "string", pattern: "^https://" } }) });
+export const webhookResponse = objectSchema({ data: objectSchema({ received: { const: true } }) });

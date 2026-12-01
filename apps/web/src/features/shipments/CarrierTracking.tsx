@@ -30,9 +30,14 @@ export function CarrierTracking({ shipment, checkpoints, onChange }: {
 
   function record(kind: TrackingKind) {
     const step = Math.min(1, (gpsCount + 1) / 4);
+    function coordinate(start: number, end: number, bound: number) {
+      if (step === 1) return end;
+      const offset = (Math.random() - 0.5) * 0.1;
+      return Math.max(-bound, Math.min(bound, start + (end - start) * step + offset));
+    }
     const coordinates = kind === "GPS" ? {
-      latitude: load.pickupLat + (load.deliveryLat - load.pickupLat) * step,
-      longitude: load.pickupLng + (load.deliveryLng - load.pickupLng) * step,
+      latitude: coordinate(load.pickupLat, load.deliveryLat, 90),
+      longitude: coordinate(load.pickupLng, load.deliveryLng, 180),
     } : {};
     submit(`/shipments/${id}/checkpoints`, JSON.stringify({
       clientEventId: crypto.randomUUID(), kind, occurredAt: new Date().toISOString(), ...coordinates,

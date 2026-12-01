@@ -63,7 +63,9 @@ export function CarrierProfilePage() {
   return <section>
     <h1>Carrier verification</h1>
     <Link href="/carrier/loads">Browse loads</Link>{" · "}<Link href="/carrier/bids">My bids</Link>{" · "}
-    <Link href="/carrier/shipments">My shipments</Link>
+    <Link href="/carrier/shipments">My shipments</Link>{" · "}
+    <Link href="/carrier/invoices">Invoices</Link>{" · "}
+    <Link href="/carrier/payout-statements">Payout statements</Link>
     {error && <p role="alert">{error}</p>}
     {!profile && !error && <p role="status">Loading profile…</p>}
     {profile && <>

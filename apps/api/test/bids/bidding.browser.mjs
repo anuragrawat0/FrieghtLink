@@ -73,6 +73,7 @@ test("negotiates and tracks a load live from posting through POD and invoice", {
     await page.getByRole("button", { name: button, exact: true }).click();
     const response = await responsePromise;
     assert.equal(response.status(), 201, await response.text());
+    return (await response.json()).data;
   }
 
   try {
@@ -168,6 +169,9 @@ test("negotiates and tracks a load live from posting through POD and invoice", {
     await map.locator(".leaflet-tile-loaded").first().waitFor();
     const timeline = shipper.getByRole("heading", { name: "Checkpoint timeline" }).locator("..");
     await timeline.getByText(/^Assigned ·/).waitFor();
+    await shipper.getByText("Viewing as shipper", { exact: true }).waitFor();
+    await winner.getByText("Viewing as carrier", { exact: true }).waitFor();
+    await shipper.getByText("ETA available after pickup", { exact: true }).waitFor();
 
     await record(winner, "Arrived at pickup");
     await timeline.getByText(/^Arrived at pickup ·/).waitFor();
@@ -177,11 +181,23 @@ test("negotiates and tracks a load live from posting through POD and invoice", {
     const eta = shipper.getByText("ETA", { exact: true }).locator("xpath=following-sibling::dd[1]");
     await eta.locator("time").waitFor();
 
-    for (const [index, point] of ["41.1246, -73.2692", "41.5365, -72.5324"].entries()) {
-      await record(winner, "Simulate GPS");
+    const pickup = [40.7128, -74.006];
+    const delivery = [42.3601, -71.0589];
+    for (let step = 1; step <= 4; step++) {
+      const { checkpoint } = await record(winner, "Simulate GPS");
+      const reported = [checkpoint.latitude, checkpoint.longitude];
+      if (step === 4) {
+        assert.deepEqual(reported, delivery);
+      } else {
+        for (const [axis, value] of reported.entries()) {
+          const straight = pickup[axis] + (delivery[axis] - pickup[axis]) * step / 4;
+          assert.ok(Math.abs(value - straight) <= 0.05);
+        }
+      }
+      const point = reported.map((value) => value.toFixed(4)).join(", ");
       await timeline.getByText(point, { exact: false }).waitFor();
       await winner.getByRole("heading", { name: "Checkpoint timeline" }).locator("..").getByText(point, { exact: false }).waitFor();
-      assert.equal(await timeline.getByText(/^GPS ·/).count(), index + 1);
+      assert.equal(await timeline.getByText(/^GPS ·/).count(), step);
     }
     await map.locator("path.leaflet-interactive").nth(1).waitFor();
     await record(winner, "Arrived at delivery");
@@ -194,12 +210,13 @@ test("negotiates and tracks a load live from posting through POD and invoice", {
 
     for (const page of [shipper, winner]) {
       await page.getByText("Delivered", { exact: true }).waitFor();
+      await page.getByText(/^Delivered at /).waitFor();
       await page.getByRole("heading", { name: "Invoice", exact: true }).waitFor();
       await page.getByText("Total $1,150.50", { exact: true }).waitFor();
       await page.getByText(/^Pickup detention · \$0.00/).waitFor();
       await page.getByText(/^Delivery detention · \$0.00/).waitFor();
     }
-    assert.equal(await eta.textContent(), "—");
+    await eta.waitFor({ state: "detached" });
     const downloadPromise = shipper.waitForEvent("download");
     await shipper.getByRole("button", { name: "Download proof of delivery" }).click();
     assert.equal((await downloadPromise).suggestedFilename(), "proof-of-delivery.png");

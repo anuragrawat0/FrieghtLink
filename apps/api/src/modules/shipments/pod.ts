@@ -49,6 +49,7 @@ export async function completeShipment(app: FastifyInstance, user: Authenticated
     const load = await completeLoad(tx, shipment.loadId);
     const invoice = await issueInvoice(tx, {
       shipmentId, linehaulCents: shipment.acceptedRateCents, pickupArrival: pickupArrival.occurredAt,
+      pickupReadyAt: load.pickupReadyAt,
       pickupDeparture: pickedUpAt, deliveryArrival: deliveryArrivedAt, deliveryDeparture: deliveredAt,
     });
     return { shipment: updated, checkpoint, proof, invoice, shipperId: load.shipperId };

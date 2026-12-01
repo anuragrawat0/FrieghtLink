@@ -7,6 +7,7 @@ export type Shipment = {
   acceptedRateCents: number;
   status: "ASSIGNED" | "IN_TRANSIT" | "DELIVERED";
   assignedAt: string;
+  deliveredAt: string | null;
   currentEtaAt: string | null;
 };
 
@@ -23,11 +24,6 @@ export type Checkpoint = {
   occurredAt: string;
   latitude: number | null;
   longitude: number | null;
-};
-
-export type InvoiceDetail = {
-  totalCents: number;
-  detentionCharges: { stop: "PICKUP" | "DELIVERY"; amountCents: number; billableSeconds: number }[];
 };
 
 export const shipmentStatus = { ASSIGNED: "Assigned", IN_TRANSIT: "In transit", DELIVERED: "Delivered" };

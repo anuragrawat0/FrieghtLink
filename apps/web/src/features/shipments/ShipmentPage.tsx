@@ -8,8 +8,10 @@ import { apiFetch } from "../../lib/api";
 import { connectSocket } from "../../lib/socket";
 import { useRequestScope } from "../../lib/use-request-scope";
 import { formatRate } from "../bids/types";
+import { DetentionLines } from "../billing/BillingPages";
+import type { InvoiceDetail } from "../billing/types";
 import { CarrierTracking } from "./CarrierTracking";
-import { checkpointLabels, shipmentStatus, type Checkpoint, type InvoiceDetail, type ShipmentDetail, type ShipmentRole } from "./types";
+import { checkpointLabels, shipmentStatus, type Checkpoint, type ShipmentDetail, type ShipmentRole } from "./types";
 
 const ShipmentMap = dynamic(() => import("./ShipmentMap"), { ssr: false, loading: () => <p role="status">Loading map…</p> });
 
@@ -55,10 +57,8 @@ export function ShipmentPage({ shipmentId, role }: { shipmentId: string; role: S
     const room = { shipmentId };
     let active = true;
     let joined = false;
-    let fallback: ReturnType<typeof setTimeout> | undefined;
 
     function subscribe() {
-      clearTimeout(fallback);
       socket.timeout(5_000).emit("shipment:subscribe", room, (error: Error | null, ack?: { ok: boolean }) => {
         if (!active) return;
         joined = !error && ack?.ok === true;
@@ -72,11 +72,10 @@ export function ShipmentPage({ shipmentId, role }: { shipmentId: string; role: S
 
     socket.on("connect", subscribe).on("disconnect", onDisconnect).on("shipment:updated", onUpdate).on("invoice:updated", onUpdate);
     if (socket.connected) subscribe();
-    else fallback = setTimeout(refresh, 5_000);
+    refresh();
 
     return () => {
       active = false;
-      clearTimeout(fallback);
       socket.off("connect", subscribe).off("disconnect", onDisconnect).off("shipment:updated", onUpdate).off("invoice:updated", onUpdate);
       if (socket.connected) socket.emit("shipment:unsubscribe", room, () => {});
       cancel();
@@ -112,12 +111,17 @@ export function ShipmentPage({ shipmentId, role }: { shipmentId: string; role: S
 
   return <>
     <nav aria-label="Shipment"><Link href={`/${role}/shipments`}>My shipments</Link>{" · "}
-      <Link href={`/${role}/loads/${load.id}`}>View load</Link></nav>
+      <Link href={`/${role}/loads/${load.id}`}>View load</Link>{" · "}
+      <Link href={`/${role}/invoices`}>Invoices</Link>
+      {role === "carrier" && <> · <Link href="/carrier/payout-statements">Payout statements</Link></>}</nav>
     <h1>{load.description}</h1>
+    <p>Viewing as {role}</p>
     <p>{load.pickupCity}, {load.pickupRegion} to {load.deliveryCity}, {load.deliveryRegion}</p>
     <dl>
       <dt>Status</dt><dd>{shipmentStatus[shipment.status]}</dd>
-      <dt>ETA</dt><dd>{shipment.currentEtaAt ? <time dateTime={shipment.currentEtaAt}>{displayTime(shipment.currentEtaAt)}</time> : "—"}</dd>
+      {shipment.deliveredAt ? <><dt>Delivery</dt><dd>Delivered at <time dateTime={shipment.deliveredAt}>{displayTime(shipment.deliveredAt)}</time></dd></>
+        : <><dt>ETA</dt><dd>{shipment.currentEtaAt ? <time dateTime={shipment.currentEtaAt}>{displayTime(shipment.currentEtaAt)}</time>
+          : "ETA available after pickup"}</dd></>}
     </dl>
     {error && <p role="alert">{error}</p>}
     <ShipmentMap pickup={pickup} delivery={delivery} trail={trail} latest={latest} />
@@ -133,11 +137,10 @@ export function ShipmentPage({ shipmentId, role }: { shipmentId: string; role: S
     {downloadError && <p role="alert">{downloadError}</p>}
     {invoice && <section>
       <h2>Invoice</h2>
+      {role === "shipper" && <p><Link href={`/shipper/invoices/${invoice.id}`}>View invoice</Link></p>}
+      <p>{invoice.status === "PAID" ? "Paid" : "Issued"}</p>
       <p>Total {formatRate(invoice.totalCents)}</p>
-      <ul>{invoice.detentionCharges.map((charge) => <li key={charge.stop}>
-        {charge.stop === "PICKUP" ? "Pickup" : "Delivery"} detention · {formatRate(charge.amountCents)}
-        {" · "}{charge.billableSeconds} billable seconds
-      </li>)}</ul>
+      <DetentionLines invoice={invoice} />
     </section>}
   </>;
 }
