@@ -1,7 +1,7 @@
 import type { CarrierPayoutStatement, DetentionCharge, Invoice, InvoiceStatus, Payment, Prisma, StopType } from "../../generated/prisma/client.js";
 import type { AuthenticatedUser } from "../../plugins/auth.js";
 import { AppError } from "../../shared/errors.js";
-import { shipmentReadScope } from "../shipments/access.js";
+import { readShipmentBillingContexts, shipmentReadScope, type ShipmentBillingContext } from "../shipments/access.js";
 
 export type PageQuery = { limit?: number; offset?: number };
 export type InvoiceQuery = PageQuery & { status?: InvoiceStatus };
@@ -46,10 +46,21 @@ export async function settleInvoice(tx: Prisma.TransactionClient, invoice: Invoi
   });
 }
 
-export function toInvoiceDto(invoice: Invoice) {
+function toInvoiceDto(invoice: Invoice, { display }: ShipmentBillingContext) {
   const { id, shipmentId, status, currency, linehaulCents, detentionCents, totalCents, issuedAt, paidAt } = invoice;
   return { id, shipmentId, status, currency, linehaulCents, detentionCents, totalCents,
-    issuedAt: issuedAt.toISOString(), paidAt: paidAt?.toISOString() ?? null };
+    issuedAt: issuedAt.toISOString(), paidAt: paidAt?.toISOString() ?? null, ...display };
+}
+
+function billingContext(contexts: ReadonlyMap<string, ShipmentBillingContext>, shipmentId: string) {
+  const context = contexts.get(shipmentId);
+  if (!context) throw new Error("Expected billing context for the scoped shipment.");
+  return context;
+}
+
+export async function projectInvoice(db: Prisma.TransactionClient, user: AuthenticatedUser, invoice: Invoice) {
+  const contexts = await readShipmentBillingContexts(db, user, [invoice.shipmentId]);
+  return toInvoiceDto(invoice, billingContext(contexts, invoice.shipmentId));
 }
 
 function toDetentionDto(charge: DetentionCharge) {
@@ -83,7 +94,7 @@ export async function readInvoiceDetail(db: Prisma.TransactionClient, user: Auth
   });
   if (!invoice) throw new AppError(404, "NOT_FOUND", "The invoice was not found.");
   const latestPayment = invoice.payments?.[0];
-  return { ...toInvoiceDto(invoice), detentionCharges: invoice.detention.map(toDetentionDto),
+  return { ...await projectInvoice(db, user, invoice), detentionCharges: invoice.detention.map(toDetentionDto),
     latestPayment: latestPayment ? toPaymentDto(latestPayment) : null };
 }
 
@@ -93,20 +104,23 @@ export async function listInvoices(db: Prisma.TransactionClient, user: Authentic
     where: { status, shipment: shipmentReadScope(user) }, orderBy: [{ issuedAt: "desc" }, { id: "desc" }],
     skip: offset, take: limit + 1,
   });
-  return { data: rows.slice(0, limit).map(toInvoiceDto), meta: { limit, offset, hasMore: rows.length > limit } };
+  const page = rows.slice(0, limit);
+  const contexts = await readShipmentBillingContexts(db, user, page.map(({ shipmentId }) => shipmentId));
+  return { data: page.map((row) => toInvoiceDto(row, billingContext(contexts, row.shipmentId))),
+    meta: { limit, offset, hasMore: rows.length > limit } };
 }
 
-const payoutRelations = { invoice: { select: { shipment: { select: { carrierProfileId: true } } } } } as const;
+const payoutRelations = { invoice: { select: { shipmentId: true } } } as const;
 
 function payoutScope(user: AuthenticatedUser): Prisma.CarrierPayoutStatementWhereInput {
   if (user.role === "SHIPPER") throw new AppError(403, "FORBIDDEN", "This role cannot read payout statements.");
   return { invoice: { shipment: shipmentReadScope(user) } };
 }
 
-function toPayoutDto({ id, invoiceId, paymentId, currency, amountCents, createdAt, invoice }:
-  CarrierPayoutStatement & { invoice: { shipment: { carrierProfileId: string } } }) {
+function toPayoutDto({ id, invoiceId, paymentId, currency, amountCents, createdAt }: CarrierPayoutStatement,
+  { carrierProfileId, display }: ShipmentBillingContext) {
   return { id, invoiceId, paymentId, currency, amountCents, createdAt: createdAt.toISOString(),
-    carrierProfileId: invoice.shipment.carrierProfileId };
+    carrierProfileId, ...display };
 }
 
 export async function listPayouts(db: Prisma.TransactionClient, user: AuthenticatedUser, query: PageQuery) {
@@ -115,11 +129,15 @@ export async function listPayouts(db: Prisma.TransactionClient, user: Authentica
     where: payoutScope(user), include: payoutRelations, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     skip: offset, take: limit + 1,
   });
-  return { data: rows.slice(0, limit).map(toPayoutDto), meta: { limit, offset, hasMore: rows.length > limit } };
+  const page = rows.slice(0, limit);
+  const contexts = await readShipmentBillingContexts(db, user, page.map(({ invoice }) => invoice.shipmentId));
+  return { data: page.map((row) => toPayoutDto(row, billingContext(contexts, row.invoice.shipmentId))),
+    meta: { limit, offset, hasMore: rows.length > limit } };
 }
 
 export async function readPayout(db: Prisma.TransactionClient, user: AuthenticatedUser, id: string) {
   const payout = await db.carrierPayoutStatement.findUnique({ where: { id, AND: payoutScope(user) }, include: payoutRelations });
   if (!payout) throw new AppError(404, "NOT_FOUND", "The payout statement was not found.");
-  return toPayoutDto(payout);
+  const contexts = await readShipmentBillingContexts(db, user, [payout.invoice.shipmentId]);
+  return toPayoutDto(payout, billingContext(contexts, payout.invoice.shipmentId));
 }

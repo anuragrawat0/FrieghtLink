@@ -1,7 +1,11 @@
 import Link from "next/link";
 
 export default function Shipper() {
-  return <><h1>Shipper</h1><Link href="/shipper/loads">Your loads</Link>{" · "}
-    <Link href="/shipper/shipments">My shipments</Link>{" · "}
-    <Link href="/shipper/invoices">Invoices</Link></>;
+  return <section className="card">
+    <h1>Shipper</h1>
+    <div className="actions">
+      <Link className="button" href="/shipper/loads">Your loads</Link>
+      <Link className="button secondary" href="/shipper/shipments">My shipments</Link>
+    </div>
+  </section>;
 }

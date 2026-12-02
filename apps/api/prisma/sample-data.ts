@@ -4,37 +4,60 @@ import { Readable } from "node:stream";
 import { cities } from "../../web/src/features/loads/cities.js";
 import { ConfigError } from "../src/config.js";
 import { Prisma, type CarrierProfile, type PrismaClient, type User } from "../src/generated/prisma/client.js";
+import { fafTruckLanes } from "../src/modules/analytics/faf.js";
 import { hashPassword, passwordLength } from "../src/modules/auth/credentials.js";
 import { issueInvoice, settleInvoice } from "../src/modules/billing/service.js";
+import { travelEta } from "../src/modules/shipments/tracking.js";
 import { withSerializableTransaction } from "../src/shared/transactions.js";
 import { createUploadStorage } from "../src/shared/uploads.js";
 
-const lanes = [
-  { pickup: "Atlanta", delivery: "Charlotte", transitMinutes: 270, rateCents: 96_000 },
-  { pickup: "Boston", delivery: "New York", transitMinutes: 290, rateCents: 113_000 },
-  { pickup: "Chicago", delivery: "Detroit", transitMinutes: 300, rateCents: 108_000 },
-  { pickup: "Dallas", delivery: "Houston", transitMinutes: 250, rateCents: 87_000 },
-  { pickup: "Los Angeles", delivery: "Phoenix", transitMinutes: 430, rateCents: 156_000 },
-  { pickup: "Seattle", delivery: "Portland", transitMinutes: 215, rateCents: 76_000 },
-] as const;
-const cityByName = new Map<string, (typeof cities)[number]>(cities.map((city) => [city[0], city]));
 // The fixed load IDs identify the batch without relying on email addresses or modifying existing rows.
 const loadIds = Array.from({ length: 40 }, (_, index) =>
   `1b7540d1-94b7-4ba6-a71a-${String(index + 1).padStart(12, "0")}`);
 const minuteMs = 60_000;
 const dayMs = 1_440 * minuteMs;
 type SavedFile = Awaited<ReturnType<ReturnType<typeof createUploadStorage>["save"]>>;
+type City = (typeof cities)[number];
+type SampleLane = { pickup: City; delivery: City; tons: number };
+
+function sampleLaneSchedule(count: number) {
+  const cityByState = new Map<string, City>();
+  for (const city of cities) if (!cityByState.has(city[1])) cityByState.set(city[1], city);
+
+  const lanes = fafTruckLanes.flatMap(({ o, d, kt }) => {
+    const pickup = cityByState.get(o);
+    const delivery = cityByState.get(d);
+    return pickup && delivery && o !== d && kt > 0 ? [{ pickup, delivery, tons: Math.round(kt * 1_000) }] : [];
+  }).sort((a, b) => b.tons - a.tons).slice(0, 6);
+  if (lanes.length === 0) throw new ConfigError("No FAF truck lanes match the demo cities.");
+
+  // Give each selected lane a delivery, then spread the rest using weighted round robin.
+  const totalTons = lanes.reduce((total, lane) => total + lane.tons, 0);
+  const credits = lanes.map(() => 0);
+  const schedule = lanes.slice(0, count);
+  while (schedule.length < count) {
+    let next = 0;
+    for (const [index, lane] of lanes.entries()) {
+      credits[index] += lane.tons;
+      if (credits[index] > credits[next]) next = index;
+    }
+    schedule.push(lanes[next]);
+    credits[next] -= totalTons;
+  }
+  return schedule;
+}
+
 async function seedLoad(
-  tx: Prisma.TransactionClient, shipper: User, carrier: CarrierProfile, index: number, now: number, pod: SavedFile,
+  tx: Prisma.TransactionClient, shipper: User, carrier: CarrierProfile, lane: SampleLane, index: number, now: number, pod: SavedFile,
 ) {
-  const lane = lanes[index % lanes.length];
-  const [, pickupRegion, pickupLat, pickupLng] = cityByName.get(lane.pickup)!;
-  const [, deliveryRegion, deliveryLat, deliveryLng] = cityByName.get(lane.delivery)!;
-  const acceptedRateCents = lane.rateCents + (index % 11 - 5) * 1_625;
+  const [pickupCity, pickupRegion, pickupLat, pickupLng] = lane.pickup;
+  const [deliveryCity, deliveryRegion, deliveryLat, deliveryLng] = lane.delivery;
+  const baseTransitMinutes = Math.max(60, travelEta(new Date(0), pickupLat, pickupLng, deliveryLat, deliveryLng).getTime() / minuteMs);
+  const acceptedRateCents = Math.max(50_000, baseTransitMinutes * 300) + (index % 11 - 5) * 1_625;
   const deliveredAt = new Date(now - (1 + 2 * index + Math.floor(index / 5)) * dayMs);
   const offset = (date: Date, minutes: number) => new Date(date.getTime() + minutes * minuteMs);
   const deliveryArrivedAt = offset(deliveredAt, index % 7 === 2 ? -240 : -45);
-  const transitMinutes = lane.transitMinutes + (index % 7 - 3) * 12;
+  const transitMinutes = baseTransitMinutes + (index % 7 - 3) * 12;
   const pickedUpAt = offset(deliveryArrivedAt, -transitMinutes);
   const pickupArrival = offset(pickedUpAt, index % 5 === 0 ? -150 : -60);
   const assignedAt = offset(pickupArrival, -360);
@@ -42,9 +65,9 @@ async function seedLoad(
   const deliveryBy = offset(deliveryArrivedAt, index % 7 < 2 + index % 4 ? -60 : 90);
   const load = await tx.load.create({ data: {
     id: loadIds[index], shipperId: shipper.id, status: "COMPLETED", isSample: true,
-    description: `Sample freight ${index + 1} · ${lane.pickup} to ${lane.delivery}`,
-    pickupCity: lane.pickup, pickupRegion, pickupLat, pickupLng,
-    deliveryCity: lane.delivery, deliveryRegion, deliveryLat, deliveryLng,
+    description: `Sample freight ${index + 1} · ${pickupCity} to ${deliveryCity}`,
+    pickupCity, pickupRegion, pickupLat, pickupLng,
+    deliveryCity, deliveryRegion, deliveryLat, deliveryLng,
     pickupReadyAt: pickupArrival, deliveryBy, createdAt: postedAt, updatedAt: deliveredAt,
   } });
 
@@ -110,6 +133,7 @@ export async function seedSampleData(prisma: PrismaClient, options: {
   if (length < passwordLength.minLength || length > passwordLength.maxLength) {
     throw new ConfigError("DEMO_SAMPLE_PASSWORD must contain 12–128 characters.");
   }
+  const lanes = sampleLaneSchedule(loadIds.length);
 
   const now = Math.floor(Date.now() / 1_000) * 1_000;
   const createdAt = new Date(now - 90 * dayMs);
@@ -157,7 +181,7 @@ export async function seedSampleData(prisma: PrismaClient, options: {
       }
 
       for (let index = 0; index < loadIds.length; index++) {
-        await seedLoad(tx, shippers[index % shippers.length], carriers[index % carriers.length], index, now, pods[index]);
+        await seedLoad(tx, shippers[index % shippers.length], carriers[index % carriers.length], lanes[index], index, now, pods[index]);
       }
       return true;
     });

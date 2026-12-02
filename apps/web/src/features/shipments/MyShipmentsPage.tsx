@@ -6,6 +6,7 @@ import { connectSocket } from "../../lib/socket";
 import { useRequestScope } from "../../lib/use-request-scope";
 import { formatRate } from "../bids/types";
 import { shipmentStatus, type Shipment, type ShipmentRole } from "./types";
+import { ShortId, StatusBadge, Table } from "../ui/presentation";
 
 const pageSize = 20;
 
@@ -41,11 +42,16 @@ export function MyShipmentsPage({ role }: { role: ShipmentRole }) {
     <h1>My shipments</h1>
     {error && <p role="alert">{error}</p>}
     {!page && !error && <p role="status">Loading shipments…</p>}
-    {page && (page.rows.length ? <ul>{page.rows.map((row) => <li key={row.id}>
-      <Link href={`/${role}/shipments/${row.id}`}>Shipment {row.id}</Link>
-      {" · "}{shipmentStatus[row.status]}{" · "}{formatRate(row.acceptedRateCents)}
-    </li>)}</ul> : <p>No shipments on this page.</p>)}
-    {offset > 0 && <button onClick={() => goTo(offset - pageSize)}>Previous shipments</button>}{" "}
-    {page?.hasMore && <button onClick={() => goTo(offset + pageSize)}>Next shipments</button>}
+    {page && (page.rows.length ? <Table label="Shipments" headers={["Shipment", "Status", "Accepted rate"]}>
+      {page.rows.map((row) => <tr key={row.id}>
+        <td><Link href={`/${role}/shipments/${row.id}`}>Shipment <ShortId id={row.id} /></Link></td>
+        <td><StatusBadge status={row.status} label={shipmentStatus[row.status]} /></td>
+        <td className="number">{formatRate(row.acceptedRateCents)}</td>
+      </tr>)}
+    </Table> : <p className="empty">No shipments on this page. Accepting a bid creates a shipment.</p>)}
+    <div className="actions">
+      {offset > 0 && <button className="secondary" onClick={() => goTo(offset - pageSize)}>Previous shipments</button>}
+      {page?.hasMore && <button className="secondary" onClick={() => goTo(offset + pageSize)}>Next shipments</button>}
+    </div>
   </>;
 }

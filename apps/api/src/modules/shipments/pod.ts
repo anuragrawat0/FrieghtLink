@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type { AuthenticatedUser } from "../../plugins/auth.js";
 import { AppError, errorContext } from "../../shared/errors.js";
 import { withSerializableTransaction } from "../../shared/transactions.js";
-import { issueInvoice, readShipmentInvoice, toInvoiceDto } from "../billing/service.js";
+import { issueInvoice, projectInvoice, readShipmentInvoice } from "../billing/service.js";
 import { completeLoad } from "../loads/service.js";
 import { toCheckpointDto, toProofDto } from "./dto.js";
 import { readAssignedShipment, readShipment, shipmentNotFound, toShipmentDto } from "./service.js";
@@ -20,7 +20,7 @@ export async function completeShipment(app: FastifyInstance, user: Authenticated
       const proof = await tx.proofOfDelivery.findUniqueOrThrow({ where: { shipmentId } });
       if (proof.sha256 !== saved.sha256 || proof.mimeType !== saved.mimeType) throw eventKeyReused();
       const invoice = await readShipmentInvoice(tx, shipmentId);
-      return { shipment, checkpoint: prior, proof, invoice, shipperId: null };
+      return { shipment, checkpoint: prior, proof, invoice: await projectInvoice(tx, user, invoice), shipperId: null };
     }
     if (shipment.status === "DELIVERED") {
       throw new AppError(409, "POD_ALREADY_EXISTS", "This shipment already has proof of delivery.");
@@ -52,7 +52,7 @@ export async function completeShipment(app: FastifyInstance, user: Authenticated
       pickupReadyAt: load.pickupReadyAt,
       pickupDeparture: pickedUpAt, deliveryArrival: deliveryArrivedAt, deliveryDeparture: deliveredAt,
     });
-    return { shipment: updated, checkpoint, proof, invoice, shipperId: load.shipperId };
+    return { shipment: updated, checkpoint, proof, invoice: await projectInvoice(tx, user, invoice), shipperId: load.shipperId };
   });
 
   const { shipment, checkpoint, proof, invoice, shipperId } = result;
@@ -64,7 +64,7 @@ export async function completeShipment(app: FastifyInstance, user: Authenticated
   }
   return { replay: shipperId === null, data: {
     shipment: toShipmentDto(shipment), checkpoint: toCheckpointDto(checkpoint),
-    proofOfDelivery: toProofDto(proof), invoice: toInvoiceDto(invoice),
+    proofOfDelivery: toProofDto(proof), invoice,
   } };
 }
 

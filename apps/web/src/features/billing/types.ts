@@ -1,6 +1,16 @@
 export type BillingRole = "shipper" | "carrier" | "admin";
 
-export type Invoice = {
+export type BillingDisplay = {
+  shipperDisplayName: string;
+  carrierDisplayName: string;
+  pickupCity: string;
+  pickupRegion: string;
+  deliveryCity: string;
+  deliveryRegion: string;
+  loadDescription: string;
+};
+
+export type Invoice = BillingDisplay & {
   id: string;
   shipmentId: string;
   status: "ISSUED" | "PAID";
@@ -16,4 +26,4 @@ export type InvoiceDetail = Invoice & {
   latestPayment: { status: "PENDING" | "SUCCEEDED" | "FAILED" } | null;
 };
 
-export type Payout = { id: string; invoiceId: string; amountCents: number; createdAt: string; carrierProfileId: string };
+export type Payout = BillingDisplay & { id: string; invoiceId: string; amountCents: number; createdAt: string; carrierProfileId: string };

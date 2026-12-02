@@ -215,6 +215,8 @@ Example `POST /shipments/bd01bac4-f967-4336-ac1e-aff692bbaff0/checkpoints` reque
 
 ## 7. Invoices and settlements
 
+`Invoice`, `InvoiceDetail` and `PayoutStatement` include the display-only string fields `shipperDisplayName`, `carrierDisplayName`, `pickupCity`, `pickupRegion`, `deliveryCity`, `deliveryRegion` and `loadDescription`. Read the names from the shipment's shipper and assigned carrier accounts and the lane fields from the associated load. These fields also appear on the `Invoice` returned by POD completion and replay. Read scopes and payment visibility are unchanged.
+
 - **GET `/invoices`** — Owning shipper, assigned carrier or `ADMIN`. Query `limit?`, `offset?`, `status?` (`InvoiceStatus`). Returns `200` list of `Invoice` scoped to caller.
 - **GET `/invoices/:invoiceId`** — Same roles and scope. Returns `200 InvoiceDetail`. Select `latestPayment` by `createdAt`, then `id`, descending. The carrier sees invoice status with `latestPayment: null`.
 - **POST `/invoices/:invoiceId/checkout`** — Owning shipper. Empty body. Checks for a paid invoice, then retrieves the pending attempt's stored Stripe test Checkout Session when present. Returns its URL while open and unexpired. A matching session reported as `complete` and `paid` uses the same validation and atomic settlement as the webhook. Returns `409 INVOICE_ALREADY_PAID` after settlement or if the invoice is already paid. A matching session confirmed by Stripe as expired and unpaid can fail a still-pending attempt and allow a replacement on an `ISSUED` invoice. A pending attempt without a stored session ID reuses its Stripe creation key. Returns `200 {payment, checkoutUrl}` with `Payment` and a transient HTTPS Stripe URL. Returns `503 CHECKOUT_UNAVAILABLE` when a usable session cannot be returned. [Stripe payment workflow](WORKFLOW.md#13-stripe-test-payment)
@@ -244,11 +246,12 @@ Example `POST /invoices/:invoiceId/checkout` with `{}` and its response. The Che
 
 ## 8. Analytics
 
-These `ADMIN` endpoints require query `from` and `to` (UTC ISO timestamps, `from < to`, maximum 366 days) and accept `source=live|sample` (default `live`). Use the same delivered-shipment cohort for all three, filtering on `deliveredAt` in `[from,to)` and `Load.isSample`. Return `200 {data: {from, to, source, shipmentCount, rows}}`. With zero matches, `shipmentCount` is `0` and `rows` is empty. Error `422 INVALID_DATE_RANGE` for reversed ranges or ranges over 366 days.
+These `ADMIN` endpoints require query `from` and `to` (UTC ISO timestamps, `from < to`, maximum 366 days) and accept `source=live|sample` (default `live`). Use the same delivered-shipment cohort for all four, filtering on `deliveredAt` in `[from,to)` and `Load.isSample`. Return `200 {data: {from, to, source, shipmentCount, rows}}`. With zero matches, `shipmentCount` is `0` and `rows` is empty. Error `422 INVALID_DATE_RANGE` for reversed ranges or ranges over 366 days.
 
 - **GET `/analytics/lane-rates`** — Rows `{pickupCity, pickupRegion, deliveryCity, deliveryRegion, shipmentCount, averageRateCents}`. Group by the two case-normalized city and region pairs, return lowercase city labels, and sort lexically by pickup city, pickup region, delivery city, delivery region.
 - **GET `/analytics/transit-times`** — Same lane groups and sort. Rows `{pickupCity, pickupRegion, deliveryCity, deliveryRegion, shipmentCount, averageTransitSeconds}`.
 - **GET `/analytics/carrier-scorecards`** — Rows `{carrierProfileId, carrierDisplayName, deliveredCount, onTimeCount, onTimePercent, averageTransitSeconds}`. Sort by `deliveredCount` descending, then `carrierProfileId` ascending. Formulas are in the [analytics workflow](WORKFLOW.md#15-analytics-calculation).
+- **GET `/analytics/market-context`** — Same city lane groups and sort as lane rates. Rows `{pickupCity, pickupRegion, deliveryCity, deliveryRegion, shipmentCount, fafTruckTons, fafTruckValueUsd, topCommodity}`. Match the directional pickup and delivery states to the bundled FAF6 2022 truck data. The metrics are whole short tons and whole 2022 US dollars, converted from thousands of short tons and millions of dollars. `topCommodity` is the top commodity by tonnage and may be `null`. Preserve reported zeros. All three FAF fields are `null` if the state pair has no record.
 
 ## 9. Admin operations
 

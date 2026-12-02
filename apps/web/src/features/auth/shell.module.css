@@ -1,0 +1,41 @@
+.header { background: var(--nav); color: #e3eff3; }
+.inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem 1.5rem;
+  width: min(100% - 2 * var(--space), var(--page-width));
+  margin-inline: auto;
+  padding-block: 0.8rem;
+}
+.header a { color: inherit; }
+.header a:focus-visible, .hero a:focus-visible { outline-color: #83e5cb; }
+.brand { font-weight: 850; font-size: 1.25rem; letter-spacing: -0.05em; text-decoration: none; }
+.nav, .account { display: flex; flex-wrap: wrap; gap: 0.25rem; align-items: center; font-size: 0.88rem; }
+.nav a, .account a { padding: 0.5rem 0.65rem; border-radius: 0.4rem; text-decoration: none; font-weight: 650; }
+.nav a:hover, .account a:hover { background: #253e4c; }
+.nav a[aria-current] { background: #285048; color: #d7fff3; }
+.account { margin-inline-start: auto; column-gap: 0.6rem; }
+.account span { max-width: 14rem; color: #c3d8e3; overflow-wrap: anywhere; }
+.account a { border: 1px solid #496371; }
+.auth { max-width: 31rem; }
+.hero {
+  display: grid;
+  align-content: center;
+  min-height: clamp(22rem, 62vh, 38rem);
+  padding: clamp(1.5rem, 8vw, 6rem);
+  border-radius: var(--radius);
+  color: #fff;
+  background: radial-gradient(ellipse at 95% 115%, #176959, transparent 66%), var(--nav);
+}
+.hero h1 { margin-bottom: 0.65rem; font-size: clamp(3rem, 10vw, 7rem); }
+.hero p { max-width: 35rem; margin-block: 0 1.75rem; color: #d6e8ee; font-size: clamp(1.05rem, 2.5vw, 1.5rem); }
+
+@media (max-width: 62rem) {
+  .nav { order: 1; width: 100%; }
+}
+@media (max-width: 35rem) {
+  .inner { column-gap: 0.55rem; }
+  .account span { max-width: 7rem; }
+  .nav a, .account a { padding: 0.45rem 0.5rem; }
+}

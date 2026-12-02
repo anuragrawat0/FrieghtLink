@@ -1,10 +1,9 @@
-.analytics {
-  max-width: 56rem;
-}
+.analytics { max-width: 64rem; }
 
 .filters {
   display: flex;
   flex-wrap: wrap;
+  align-items: end;
   gap: 0.75rem;
   margin: 0 0 0.75rem;
 }
@@ -14,24 +13,8 @@
   background: #fff3d6;
   color: #593307;
   padding: 0.75rem;
+  border-radius: 0.5rem;
   font-weight: bold;
-}
-
-.tableSection {
-  margin-block: 1.5rem;
-  overflow-x: auto;
-}
-
-.tableSection table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.tableSection th,
-.tableSection td {
-  padding: 0.5rem;
-  text-align: left;
-  border-bottom: 1px solid #cfd5db;
 }
 
 .city {
@@ -43,10 +26,10 @@
   width: 100%;
   min-width: 4rem;
   margin-top: 0.25rem;
-  background: #e1e9f0;
+  background: var(--line);
 }
 
 .bar {
   height: 100%;
-  background: #1c6393;
+  background: var(--accent);
 }

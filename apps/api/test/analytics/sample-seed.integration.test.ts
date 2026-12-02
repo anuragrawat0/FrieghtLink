@@ -4,9 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { cities } from "../../../web/src/features/loads/cities.js";
 import { seedSampleData } from "../../prisma/sample-data.js";
 import { buildApp } from "../../src/app.js";
 import { readConfig } from "../../src/config.js";
+import { fafTruckLanes } from "../../src/modules/analytics/faf.js";
 import { createUploadStorage } from "../../src/shared/uploads.js";
 import { requireTestDatabaseUrl } from "../setup/database.js";
 
@@ -129,6 +131,22 @@ it("keeps non-sample rows and files intact through a reserved email collision an
   expect(samples).toHaveLength(40);
   expect(uploads).toHaveLength(45);
   expect(new Set(samples.map(({ pickupCity, deliveryCity }) => `${pickupCity}|${deliveryCity}`)).size).toBe(6);
+  const weights = new Map(fafTruckLanes.filter(({ o, d, kt }) => o !== d && kt > 0 &&
+    cities.some((city) => city[1] === o) && cities.some((city) => city[1] === d))
+    .sort((a, b) => b.kt - a.kt).slice(0, 6).map(({ o, d, kt }) => [`${o}-${d}`, kt]));
+  const totalWeight = [...weights.values()].reduce((total, kt) => total + kt, 0);
+  const counts = new Map<string, number>();
+  for (const load of samples) {
+    const lane = `${load.pickupRegion}-${load.deliveryRegion}`;
+    counts.set(lane, (counts.get(lane) ?? 0) + 1);
+    expect(cities).toContainEqual([load.pickupCity, load.pickupRegion, load.pickupLat, load.pickupLng]);
+    expect(cities).toContainEqual([load.deliveryCity, load.deliveryRegion, load.deliveryLat, load.deliveryLng]);
+  }
+  expect([...counts.keys()].sort()).toEqual([...weights.keys()].sort());
+  for (const [lane, weight] of weights) {
+    const quota = 1 + (samples.length - weights.size) * weight / totalWeight;
+    expect(Math.abs(counts.get(lane)! - quota)).toBeLessThan(1);
+  }
   expect(samples.some(({ shipment, deliveryBy }) => shipment!.deliveryArrivedAt! > deliveryBy)).toBe(true);
   expect(samples.filter(({ shipment }) => shipment!.invoice!.detentionCents > 0).length).toBeGreaterThanOrEqual(5);
   expect(samples.filter(({ shipment }) => shipment!.invoice!.status === "PAID")).toHaveLength(20);

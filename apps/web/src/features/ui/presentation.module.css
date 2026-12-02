@@ -1,0 +1,17 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.22rem 0.62rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.badge::before { content: ""; width: 0.42rem; height: 0.42rem; border-radius: 50%; background: currentColor; }
+.positive { background: #dff2e8; color: #155440; }
+.info { background: #e1edf8; color: #224f76; }
+.warning { background: #fff0d7; color: #744608; }
+.negative { background: #fbe6e3; color: #892b28; }
+.neutral { background: #e9edf0; color: #405464; }
+.id { font-variant-numeric: tabular-nums; }

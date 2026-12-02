@@ -6,6 +6,7 @@ import { useRequestScope } from "../../lib/use-request-scope";
 import type { Load } from "../loads/LoadForm";
 import { formatRate, type Bid, type BidDetail, type BidRole } from "./types";
 import { useBidUpdates } from "./use-bid-updates";
+import { StatusBadge } from "../ui/presentation";
 
 const pageSize = 20;
 
@@ -16,9 +17,9 @@ function OfferForm({ busy, onOffer, label }: { busy: boolean; onOffer: (amountCe
     onOffer(Math.round(dollars * 100));
   }
 
-  return <form onSubmit={submit}>
-    <label>Offer (USD) <input name="amount" type="number" min="0.50" max="900000.00" step="0.01" required /></label>{" "}
-    <button disabled={busy}>{label}</button>
+  return <form className="actions" aria-busy={busy} onSubmit={submit}>
+    <label>Offer (USD) <input name="amount" type="number" min="0.50" max="900000.00" step="0.01" disabled={busy} required /></label>
+    <button className={label === "Place bid" ? undefined : "secondary"} disabled={busy}>{label}</button>
   </form>;
 }
 
@@ -89,15 +90,16 @@ export function LoadBids({ load, role, onChange }: { load: Load; role: BidRole; 
     setOffset(nextOffset);
   }
 
-  return <section>
+  return <section className="card" aria-busy={busy}>
     <h2>{role === "shipper" ? "Bids" : "Your bid"}</h2>
     {readError && <p role="alert">{readError}</p>}
     {actionError && <p role="alert">{actionError}</p>}
+    {busy && <p role="status">Updating the bid…</p>}
     {!rows && !readError && <p role="status">Loading bids…</p>}
     {rows && role === "shipper" && <>
-      {rows.length ? <ul>{rows.map((bid) => <li key={bid.id}>
+      {rows.length ? <ul className="card-list">{rows.map((bid) => <li key={bid.id}>
         <h3>{bid.carrierDisplayName}</h3>
-        <p>{bid.status} · Current offer {formatRate(bid.currentOffer.amountCents)} · Revision {bid.currentRevision}
+        <p><StatusBadge status={bid.status} /> · Current offer {formatRate(bid.currentOffer.amountCents)} · Revision {bid.currentRevision}
           {bid.currentOffer.authorRole === "SHIPPER" ? " (your offer)" : " (carrier offer)"}</p>
         {bid.status === "ACTIVE" && status === "OPEN" && bid.currentOffer.authorRole === "CARRIER" &&
           <div key={bid.currentRevision}>
@@ -106,12 +108,14 @@ export function LoadBids({ load, role, onChange }: { load: Load; role: BidRole; 
               expectedRevision: bid.currentRevision,
             })}>{agreedBids.includes(bid.id + "/" + bid.currentRevision) ? <strong>Carrier agreed — Accept</strong> : "Accept bid"}</button>
           </div>}
-      </li>)}</ul> : <p>No bids on this page.</p>}
-      {offset > 0 && <button onClick={() => goTo(offset - pageSize)}>Previous bids</button>}{" "}
-      {hasMore && <button onClick={() => goTo(offset + pageSize)}>Next bids</button>}
+      </li>)}</ul> : <p className="empty">No bids on this page.</p>}
+      <div className="actions">
+        {offset > 0 && <button className="secondary" onClick={() => goTo(offset - pageSize)}>Previous bids</button>}
+        {hasMore && <button className="secondary" onClick={() => goTo(offset + pageSize)}>Next bids</button>}
+      </div>
     </>}
     {rows && role === "carrier" && (myBid ? <>
-      <p>{myBid.status} · Current offer {formatRate(myBid.currentOffer.amountCents)}</p>
+      <p><StatusBadge status={myBid.status} label={myBid.status} /> · Current offer {formatRate(myBid.currentOffer.amountCents)}</p>
       <h3>Offer history</h3>
       <ol>{myBid.offers.map((offer) => <li key={offer.revision}>
         {offer.authorRole === "CARRIER" ? "You" : "Shipper"} offered {formatRate(offer.amountCents)}
@@ -126,6 +130,6 @@ export function LoadBids({ load, role, onChange }: { load: Load; role: BidRole; 
         </div>}
     </> : status === "OPEN"
       ? <OfferForm busy={busy} label="Place bid" onOffer={(amountCents) => submit(`/loads/${id}/bids`, { amountCents })} />
-      : <p>You have no bid on this load.</p>)}
+      : <p className="empty">You have no bid on this load.</p>)}
   </section>;
 }

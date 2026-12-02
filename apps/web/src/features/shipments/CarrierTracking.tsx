@@ -72,23 +72,26 @@ export function CarrierTracking({ shipment, checkpoints, onChange }: {
   const inTransit = last === "PICKED_UP" || last === "GPS";
   if (shipment.status === "DELIVERED") return null;
 
-  return <section>
+  return <section className="card" aria-busy={busy}>
     <h2>Record tracking</h2>
     {error && <p role="alert">{error}</p>}
+    {busy && <p role="status">Recording shipment update…</p>}
     {last === "ASSIGNED" && <button disabled={blocked} onClick={() => record("PICKUP_ARRIVAL")}>{checkpointLabels.PICKUP_ARRIVAL}</button>}
     {last === "PICKUP_ARRIVAL" && <button disabled={blocked} onClick={() => askToConfirm(() => record("PICKED_UP"))}>{checkpointLabels.PICKED_UP}</button>}
-    {inTransit && <>
+    {inTransit && <div className="actions">
       <button disabled={blocked || gpsCount >= gpsSteps} onClick={() => record("GPS")}>Simulate GPS</button>{" "}
-      <button disabled={blocked} onClick={() => askToConfirm(() => record("DELIVERY_ARRIVAL"))}>{checkpointLabels.DELIVERY_ARRIVAL}</button>
-    </>}
-    {last === "DELIVERY_ARRIVAL" && <form onSubmit={upload}>
-      <label>Proof of delivery photo <input type="file" name="file" accept="image/jpeg,image/png" disabled={blocked} required /></label>{" "}
+      <button className="secondary" disabled={blocked} onClick={() => askToConfirm(() => record("DELIVERY_ARRIVAL"))}>{checkpointLabels.DELIVERY_ARRIVAL}</button>
+    </div>}
+    {last === "DELIVERY_ARRIVAL" && <form className="actions" onSubmit={upload}>
+      <label>Proof of delivery photo <input type="file" name="file" accept="image/jpeg,image/png" capture="environment" disabled={blocked} required /></label>{" "}
       <button disabled={blocked}>Upload proof of delivery</button>
     </form>}
-    {pending && <div role="group" aria-label="Confirm tracking update">
+    {pending && <div className="card" role="group" aria-label="Confirm tracking update">
       <p>This can't be undone. Continue?</p>
-      <button type="button" onClick={() => setConfirmation(null)} autoFocus>Cancel</button>{" "}
-      <button type="button" onClick={continueUpdate}>Continue</button>
+      <div className="actions">
+        <button className="secondary" type="button" onClick={() => setConfirmation(null)} autoFocus>Cancel</button>
+        <button type="button" onClick={continueUpdate}>Continue</button>
+      </div>
     </div>}
   </section>;
 }

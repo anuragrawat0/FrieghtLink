@@ -1,13 +1,33 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { ApiError } from "../../lib/api";
 import { getAccessToken } from "../../lib/session";
 import { connectSocket } from "../../lib/socket";
 import { useRequestScope } from "../../lib/use-request-scope";
 import { endSession, rolePages, type Role, type User } from "./session";
+import styles from "./shell.module.css";
+
+const navigation = {
+  SHIPPER: [["Loads", "loads"], ["Shipments", "shipments"], ["Invoices", "invoices"]],
+  CARRIER: [["Profile", ""], ["Open loads", "loads"], ["My bids", "bids"], ["Shipments", "shipments"], ["Invoices", "invoices"], ["Payouts", "payout-statements"]],
+  ADMIN: [["Carrier reviews", "carriers"], ["Analytics", "analytics"], ["Invoices", "invoices"], ["Payouts", "payout-statements"]],
+} as const;
+
+function RoleNavigation({ role }: { role: Role }) {
+  const pathname = usePathname();
+  const { path, title } = rolePages[role];
+
+  return <nav className={styles.nav} aria-label={`${title} navigation`}>
+    {navigation[role].map(([label, segment]) => {
+      const href = segment ? `${path}/${segment}` : path;
+      const active = pathname === href || (segment && pathname.startsWith(`${href}/`));
+      return <Link key={href} href={href} aria-current={active ? (pathname === href ? "page" : "location") : undefined}>{label}</Link>;
+    })}
+  </nav>;
+}
 
 export function RoleHome({ role, children }: { role: Role; children?: ReactNode }) {
   const router = useRouter();
@@ -57,7 +77,7 @@ export function RoleHome({ role, children }: { role: Role; children?: ReactNode 
             router.replace("/login");
             return;
           }
-          setError("Your session could not be checked. Reload the page to try again.");
+          setError(failure instanceof ApiError ? failure.message : "Your session could not be checked. Reload the page to try again.");
         },
       });
     }
@@ -73,18 +93,23 @@ export function RoleHome({ role, children }: { role: Role; children?: ReactNode 
     };
   }, [role, router, json, cancel]);
 
-  if (!user && !error) {
-    return <main><p role="status">Checking your session…</p></main>;
-  }
+  if (!user && !error) return <main><p role="status">Checking your session…</p></main>;
 
-  return (
+  const { path, title } = rolePages[role];
+  return <>
+    <header className={styles.header}>
+      <div className={styles.inner}>
+        <Link className={styles.brand} href={path} aria-label={`${title} home`}>FreightLink</Link>
+        {user?.role === role && <RoleNavigation role={role} />}
+        <div className={styles.account}>
+          {user && <span>Signed in as {user.displayName}.</span>}
+          <Link href="/logout">Sign out</Link>
+        </div>
+      </div>
+    </header>
     <main>
-      <header>
-        <nav aria-label="Account"><Link href={rolePages[role].path}>{rolePages[role].title} home</Link>{" · "}<Link href="/logout">Sign out</Link></nav>
-        {user && <p>Signed in as {user.displayName}.</p>}
-      </header>
       {error && <p role="alert">{error}</p>}
       {user?.role === role && children}
     </main>
-  );
+  </>;
 }

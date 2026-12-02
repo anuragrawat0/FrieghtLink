@@ -129,7 +129,12 @@ function sessionFrom(response: LightMyRequestResponse) {
 it("settles once, emits once after commit, and scopes invoice and payout reads", async () => {
   const { shipper, carrier, invoice, path, checkout } = await fixture();
   const outsider = await account("CARRIER");
+  const otherShipper = await account("SHIPPER");
   const admin = await account("ADMIN");
+  const display = {
+    shipperDisplayName: "SHIPPER", carrierDisplayName: "CARRIER", loadDescription: "Billing test load",
+    pickupCity: "Pickup", pickupRegion: "NY", deliveryCity: "Delivery", deliveryRegion: "MA",
+  };
   const session = sessionFrom(await checkout());
   const emit = vi.spyOn(app, "emitToUser");
   try {
@@ -159,6 +164,24 @@ it("settles once, emits once after commit, and scopes invoice and payout reads",
     expect((await request(admin, statementPath)).json().data).toMatchObject({ id: statement.id });
     expect((await request(outsider, statementPath)).statusCode).toBe(404);
     expect((await request(shipper, statementPath)).statusCode).toBe(403);
+
+    for (const reader of [shipper, carrier, admin]) {
+      expect((await request(reader, path)).json().data).toMatchObject(display);
+      expect((await request(reader, "/invoices?status=PAID")).json().data).toContainEqual(
+        expect.objectContaining({ id: invoice.id, ...display }),
+      );
+    }
+    for (const reader of [carrier, admin]) {
+      expect((await request(reader, statementPath)).json().data).toMatchObject(display);
+      expect((await request(reader, "/payout-statements")).json().data).toContainEqual(
+        expect.objectContaining({ id: statement.id, ...display }),
+      );
+    }
+    expect((await request(otherShipper, path)).statusCode).toBe(404);
+    expect((await request(otherShipper, "/invoices")).json().data).toEqual([]);
+    expect((await request(outsider, "/invoices")).json().data).toEqual([]);
+    expect((await request(outsider, "/payout-statements")).json().data).toEqual([]);
+    expect((await request(shipper, "/payout-statements")).statusCode).toBe(403);
   } finally {
     emit.mockRestore();
   }

@@ -66,14 +66,14 @@ export function LoadForm({ load, busy, onSave }: { load?: Load; busy: boolean; o
     }, submitter instanceof HTMLButtonElement && submitter.value === "publish");
   }
 
-  return <form onSubmit={submit}>
+  return <form className="card" onSubmit={submit} aria-busy={busy}>
     <fieldset disabled={busy}>
       <legend>{load ? "Edit draft" : "Create a draft load"}</legend>
       <p><label>Description <textarea name="description" required maxLength={1000} defaultValue={load?.description} /></label></p>
       <datalist id={cityList}>
         {cities.map((city) => <option key={cityLabel(city)} value={cityLabel(city)} />)}
       </datalist>
-      {(["pickup", "delivery"] as const).map((stop) => <fieldset key={stop}>
+      <div className="form-grid">{(["pickup", "delivery"] as const).map((stop) => <fieldset key={stop}>
         <legend>{stop === "pickup" ? "Pickup" : "Delivery"}</legend>
         <p><label>{stop === "pickup" ? "Pickup city" : "Delivery city"}{" "}
           <input name={`${stop}City`} list={cityList} required autoComplete="off"
@@ -83,10 +83,10 @@ export function LoadForm({ load, busy, onSave }: { load?: Load; busy: boolean; o
         <p>{stop === "pickup"
           ? <label>Ready at (local time) <input name="pickupReadyAt" type="datetime-local" step={0.001} required defaultValue={localDateTime(load?.pickupReadyAt)} /></label>
           : <label>Deliver by (local time) <input name="deliveryBy" type="datetime-local" step={0.001} required defaultValue={localDateTime(load?.deliveryBy)} /></label>}</p>
-      </fieldset>)}
-      <p><button>{load ? "Save changes" : "Create draft"}</button>{" "}
+      </fieldset>)}</div>
+      <div className="actions"><button className={load ? undefined : "secondary"}>{load ? "Save changes" : "Create draft"}</button>
         {!load && <button type="submit" value="publish">Create and publish</button>}
-      </p>
+      </div>
     </fieldset>
   </form>;
 }

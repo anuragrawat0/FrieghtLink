@@ -7,6 +7,7 @@ import { useRequestScope } from "../../lib/use-request-scope";
 import type { Load } from "../loads/LoadForm";
 import { formatRate, type Bid, type BidStatus } from "./types";
 import { useBidUpdates } from "./use-bid-updates";
+import { StatusBadge, Table } from "../ui/presentation";
 
 const pageSize = 20;
 type BidRow = { bid: Bid; description: string };
@@ -58,11 +59,16 @@ export function MyBidsPage() {
     </select></label>
     {error && <p role="alert">{error}</p>}
     {!rows && !error && <p role="status">Loading bids…</p>}
-    {rows && (rows.length ? <ul>{rows.map(({ bid, description }) => <li key={bid.id}>
-      <Link href={`/carrier/loads/${bid.loadId}`}>{description}</Link>{" "}
-      · {bid.status} · {formatRate(bid.currentOffer.amountCents)}
-    </li>)}</ul> : <p>No bids on this page.</p>)}
-    {offset > 0 && <button onClick={() => goTo(offset - pageSize)}>Previous</button>}{" "}
-    {rows && hasMore && <button onClick={() => goTo(offset + pageSize)}>Next</button>}
+    {rows && (rows.length ? <Table label="My bids" headers={["Load", "Status", "Current offer"]}>
+      {rows.map(({ bid, description }) => <tr key={bid.id}>
+        <td><Link href={`/carrier/loads/${bid.loadId}`}>{description}</Link></td>
+        <td><StatusBadge status={bid.status} /></td>
+        <td className="number">{formatRate(bid.currentOffer.amountCents)}</td>
+      </tr>)}
+    </Table> : <p className="empty">{status ? "No bids match this status." : "No bids on this page. Browse open loads to place a bid."}</p>)}
+    <div className="actions">
+      {offset > 0 && <button className="secondary" onClick={() => goTo(offset - pageSize)}>Previous</button>}
+      {rows && hasMore && <button className="secondary" onClick={() => goTo(offset + pageSize)}>Next</button>}
+    </div>
   </section>;
 }

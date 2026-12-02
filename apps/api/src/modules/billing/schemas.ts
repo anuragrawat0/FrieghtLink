@@ -6,9 +6,15 @@ const nullableTime = { anyOf: [timestamp, { type: "null" }] } as const;
 const currency = { type: "string", const: "USD" } as const;
 
 const status = { type: "string", enum: Object.values(InvoiceStatus) } as const;
+const text = { type: "string" } as const;
+const displayFields = {
+  shipperDisplayName: text, carrierDisplayName: text, loadDescription: text,
+  pickupCity: text, pickupRegion: text, deliveryCity: text, deliveryRegion: text,
+};
 export const invoice = objectSchema({
   id: uuid, shipmentId: uuid, status,
   currency, linehaulCents: cents, detentionCents: cents, totalCents: cents, issuedAt: timestamp, paidAt: nullableTime,
+  ...displayFields,
 });
 const detentionCharge = objectSchema({
   stop: { type: "string", enum: Object.values(StopType) }, arrivedAt: timestamp, departedAt: timestamp,
@@ -23,7 +29,7 @@ export const payoutParams = objectSchema({ statementId: uuid });
 export const invoiceQuery = objectSchema({ limit, offset, status }, []);
 export const payoutQuery = objectSchema({ limit, offset }, []);
 const payout = objectSchema({ id: uuid, invoiceId: uuid, paymentId: uuid, currency, amountCents: cents,
-  createdAt: timestamp, carrierProfileId: uuid });
+  createdAt: timestamp, carrierProfileId: uuid, ...displayFields });
 export const invoiceListResponse = objectSchema({ data: { type: "array", items: invoice }, meta: pageMeta });
 export const payoutListResponse = objectSchema({ data: { type: "array", items: payout }, meta: pageMeta });
 export const payoutResponse = objectSchema({ data: payout });

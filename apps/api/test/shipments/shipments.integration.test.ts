@@ -242,7 +242,12 @@ it("completes POD and invoice together, cleans up failures, and replays concurre
     expect(proofOfDelivery).toMatchObject({ uploadedAt: checkpoint.occurredAt, mimeType: "image/png", sizeBytes: png.length });
     expect(proofOfDelivery).not.toHaveProperty("storageKey");
     expect(proofOfDelivery).not.toHaveProperty("sha256");
-    expect(invoice).toMatchObject({ status: "ISSUED", currency: "USD", linehaulCents: 115_000, detentionCents: 842_500, totalCents: 957_500 });
+    expect(invoice).toMatchObject({
+      status: "ISSUED", currency: "USD", linehaulCents: 115_000, detentionCents: 842_500, totalCents: 957_500,
+      shipperDisplayName: "SHIPPER", carrierDisplayName: "CARRIER", loadDescription: load.description,
+      pickupCity: load.pickupCity, pickupRegion: load.pickupRegion,
+      deliveryCity: load.deliveryCity, deliveryRegion: load.deliveryRegion,
+    });
     expect(await app.prisma.proofOfDelivery.findUnique({ where: { shipmentId: id } })).toMatchObject({
       sha256: createHash("sha256").update(png).digest("hex"),
     });

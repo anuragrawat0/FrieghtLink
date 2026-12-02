@@ -8,6 +8,7 @@ import { setAccessToken } from "../../lib/session";
 import { disconnectSocket } from "../../lib/socket";
 import { useRequestScope } from "../../lib/use-request-scope";
 import { rolePages, type Auth } from "./session";
+import styles from "./shell.module.css";
 
 export function AuthPage({ mode }: { mode: "register" | "login" }) {
   const router = useRouter();
@@ -41,7 +42,9 @@ export function AuthPage({ mode }: { mode: "register" | "login" }) {
   }
 
   return (
-    <main>
+    <main className={styles.auth}>
+      <Link href="/">FreightLink</Link>
+      <section className="card">
       <h1>{title}</h1>
       <form method="post" onSubmit={submit} aria-busy={pending}>
         {register && (
@@ -72,6 +75,7 @@ export function AuthPage({ mode }: { mode: "register" | "login" }) {
         <button type="submit" disabled={pending}>{pending ? "Please wait…" : title}</button>
       </form>
       <p>{register ? <Link href="/login">Sign in</Link> : <Link href="/register">Create an account</Link>}</p>
+      </section>
     </main>
   );
 }
