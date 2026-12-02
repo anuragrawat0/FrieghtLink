@@ -1,20 +1,24 @@
 import { Prisma, type PrismaClient } from "../../generated/prisma/client.js";
 import type { AuthenticatedUser } from "../../plugins/auth.js";
 import { AppError } from "../../shared/errors.js";
+import { readFafTruckLane } from "./faf.js";
 import type { AnalyticsReport } from "./schemas.js";
 
 export type AnalyticsQuery = { from: string; to: string; source?: "live" | "sample" };
 const maxRangeMs = 366 * 86_400_000;
+type LaneRow = {
+  pickupCity: string; pickupRegion: string; deliveryCity: string; deliveryRegion: string; shipmentCount: number;
+};
 
 const averageTransit = Prisma.sql`ROUND(AVG(transit_seconds))::integer AS "averageTransitSeconds"`;
 const laneGrouping = Prisma.sql`
   GROUP BY "pickupCity", "pickupRegion", "deliveryCity", "deliveryRegion"
   ORDER BY "pickupCity", "pickupRegion", "deliveryCity", "deliveryRegion"`;
 
-function laneReport(metric: Prisma.Sql) {
+function laneReport(metric?: Prisma.Sql) {
   return Prisma.sql`
     SELECT "pickupCity", "pickupRegion", "deliveryCity", "deliveryRegion",
-           COUNT(*)::integer AS "shipmentCount", ${metric}
+           COUNT(*)::integer AS "shipmentCount" ${metric ? Prisma.sql`, ${metric}` : Prisma.empty}
     FROM cohort
     ${laneGrouping}`;
 }
@@ -22,6 +26,7 @@ function laneReport(metric: Prisma.Sql) {
 const reports = {
   "lane-rates": laneReport(Prisma.sql`ROUND(AVG("acceptedRateCents"))::integer AS "averageRateCents"`),
   "transit-times": laneReport(averageTransit),
+  "market-context": laneReport(),
   "carrier-scorecards": Prisma.sql`
     SELECT cohort."carrierProfileId", u."displayName" AS "carrierDisplayName",
            COUNT(*)::integer AS "deliveredCount",
@@ -34,6 +39,16 @@ const reports = {
     GROUP BY cohort."carrierProfileId", u."displayName"
     ORDER BY "deliveredCount" DESC, cohort."carrierProfileId" ASC`,
 };
+
+function withMarketContext(row: LaneRow) {
+  const lane = readFafTruckLane(row.pickupRegion, row.deliveryRegion);
+  return {
+    ...row,
+    fafTruckTons: lane ? Math.round(lane.kt * 1_000) : null,
+    fafTruckValueUsd: lane ? lane.musd * 1_000_000 : null,
+    topCommodity: lane?.top ?? null,
+  };
+}
 
 export async function readAnalytics(
   prisma: PrismaClient, user: AuthenticatedUser | null, report: AnalyticsReport,
@@ -49,7 +64,7 @@ export async function readAnalytics(
     throw new AppError(422, "INVALID_DATE_RANGE", "Choose a start and end in UTC with a range of at most 366 days.");
   }
 
-  const rows = await prisma.$queryRaw<({ shipmentCount: number } | { deliveredCount: number })[]>`
+  const rows = await prisma.$queryRaw<(LaneRow | { deliveredCount: number })[]>`
     WITH cohort AS (
       SELECT s."carrierProfileId", s."acceptedRateCents",
              EXTRACT(EPOCH FROM (s."deliveryArrivedAt" - s."pickedUpAt")) AS transit_seconds,
@@ -66,5 +81,5 @@ export async function readAnalytics(
     ${reports[report]}`;
 
   const shipmentCount = rows.reduce((total, row) => total + ("shipmentCount" in row ? row.shipmentCount : row.deliveredCount), 0);
-  return { from, to, source, shipmentCount, rows };
+  return { from, to, source, shipmentCount, rows: report === "market-context" ? (rows as LaneRow[]).map(withMarketContext) : rows };
 }

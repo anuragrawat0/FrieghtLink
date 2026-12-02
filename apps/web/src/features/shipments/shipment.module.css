@@ -1,0 +1,6 @@
+.map {
+  z-index: 0;
+  height: min(25rem, 60vh);
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+}

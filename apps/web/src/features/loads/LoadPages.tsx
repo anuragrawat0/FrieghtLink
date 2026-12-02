@@ -9,6 +9,7 @@ import { useRequestScope } from "../../lib/use-request-scope";
 import { AssignmentSummary } from "../bids/AssignmentSummary";
 import { LoadBids } from "../bids/LoadBids";
 import { LoadForm, type Load, type LoadInput } from "./LoadForm";
+import { LocalTime, StatusBadge, Table } from "../ui/presentation";
 
 type LoadRole = "shipper" | "carrier";
 const pageSize = 20;
@@ -86,14 +87,21 @@ export function LoadsPage({ role }: { role: LoadRole }) {
   return <section>
     <h1>{role === "shipper" ? "Your loads" : "Open loads"}</h1>
     {listError && <p role="alert">{listError}</p>}
-    {loads ? (loads.length ? <ul>{loads.map((load) => <li key={load.id}>
-      <Link href={`/${role}/loads/${load.id}`}>{load.description}</Link>{" "}
-      — {load.pickupCity}, {load.pickupRegion} to {load.deliveryCity}, {load.deliveryRegion} ({load.status})
-    </li>)}</ul> : <p>{role === "shipper" ? "No loads on this page." : "No open loads on this page."}</p>) : !listError && <p role="status">Loading loads…</p>}
-    {offset > 0 && <button onClick={() => { setLoads(undefined); setOffset(offset - pageSize); }}>Previous</button>}{" "}
-    {loads && hasMore && <button onClick={() => { setLoads(undefined); setOffset(offset + pageSize); }}>Next</button>}
+    {loads ? (loads.length ? <Table label="Loads" headers={["Load", "Pickup", "Delivery", "Status"]}>
+      {loads.map((load) => <tr key={load.id}>
+        <td><Link href={`/${role}/loads/${load.id}`}>{load.description}</Link></td>
+        <td>{load.pickupCity}, {load.pickupRegion}</td>
+        <td>{load.deliveryCity}, {load.deliveryRegion}</td>
+        <td><StatusBadge status={load.status} /></td>
+      </tr>)}
+    </Table> : <p className="empty">{role === "shipper" ? "No loads on this page. Create a draft below to get started." : "No open loads on this page."}</p>) : !listError && <p role="status">Loading loads…</p>}
+    <div className="actions">
+      {offset > 0 && <button className="secondary" onClick={() => { setLoads(undefined); setOffset(offset - pageSize); }}>Previous</button>}
+      {loads && hasMore && <button className="secondary" onClick={() => { setLoads(undefined); setOffset(offset + pageSize); }}>Next</button>}
+    </div>
     {role === "shipper" && <>
       {saveError && <p role="alert">{saveError}</p>}
+      {busy && <p role="status">Saving your load…</p>}
       {unpublishedDraft && <p><Link href={`/shipper/loads/${unpublishedDraft}`}>Open the saved draft</Link></p>}
       <LoadForm busy={busy} onSave={create} />
     </>}
@@ -156,26 +164,29 @@ export function LoadDetailPage({ role, id }: { role: LoadRole; id: string }) {
 
   return <section>
     <h1>Load details</h1>
-    <Link href={`/${role}/loads`}>{role === "shipper" ? "Your loads" : "Open loads"}</Link>
+    {role === "shipper" && <nav className="context-nav" aria-label="Load"><Link href="/shipper/loads">Your loads</Link></nav>}
     {error && <p role="alert">{error}</p>}
+    {busy && <p role="status">Updating your load…</p>}
     {!load && !error && <p role="status">Loading load…</p>}
     {load && <>
-      <p>{load.description} ({load.status})</p>
-      <dl>
-        <dt>Pickup</dt><dd>{load.pickupCity}, {load.pickupRegion} ({load.pickupLat}, {load.pickupLng})</dd>
-        <dt>Ready at</dt><dd>{new Date(load.pickupReadyAt).toLocaleString()}</dd>
-        <dt>Delivery</dt><dd>{load.deliveryCity}, {load.deliveryRegion} ({load.deliveryLat}, {load.deliveryLng})</dd>
-        <dt>Deliver by</dt><dd>{new Date(load.deliveryBy).toLocaleString()}</dd>
-      </dl>
+      <div className="card">
+        <h2>{load.description}{" "}<StatusBadge status={load.status} label={`(${load.status})`} /></h2>
+        <dl>
+          <dt>Pickup</dt><dd>{load.pickupCity}, {load.pickupRegion} ({load.pickupLat}, {load.pickupLng})</dd>
+          <dt>Ready at</dt><dd><LocalTime value={load.pickupReadyAt} /></dd>
+          <dt>Delivery</dt><dd>{load.deliveryCity}, {load.deliveryRegion} ({load.deliveryLat}, {load.deliveryLng})</dd>
+          <dt>Deliver by</dt><dd><LocalTime value={load.deliveryBy} /></dd>
+        </dl>
+      </div>
       {(load.status === "ASSIGNED" || load.status === "COMPLETED") &&
         <AssignmentSummary key={`assignment-${load.id}`} loadId={load.id} role={role} />}
       {role === "shipper" && <>
-        {load.status === "DRAFT" && <>
-          <LoadForm key={load.updatedAt} load={load} busy={busy} onSave={(input) => update(`/loads/${id}`, { method: "PATCH", body: JSON.stringify(input) })} />
-          <button type="button" disabled={busy} onClick={() => update(`/loads/${id}/publish`, { method: "POST" })}>Publish load</button>{" "}
-        </>}
-        {(load.status === "DRAFT" || load.status === "OPEN") && <button type="button" disabled={busy}
-          onClick={() => update(`/loads/${id}/cancel`, { method: "POST" })}>Cancel load</button>}
+        {load.status === "DRAFT" && <LoadForm key={load.updatedAt} load={load} busy={busy} onSave={(input) => update(`/loads/${id}`, { method: "PATCH", body: JSON.stringify(input) })} />}
+        <div className="actions">
+          {load.status === "DRAFT" && <button type="button" disabled={busy} onClick={() => update(`/loads/${id}/publish`, { method: "POST" })}>Publish load</button>}
+          {(load.status === "DRAFT" || load.status === "OPEN") && <button className="secondary" type="button" disabled={busy}
+            onClick={() => update(`/loads/${id}/cancel`, { method: "POST" })}>Cancel load</button>}
+        </div>
       </>}
       <LoadBids key={load.id} load={load} role={role} onChange={refresh} />
     </>}

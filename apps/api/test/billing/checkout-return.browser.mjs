@@ -26,6 +26,8 @@ test("a successful Stripe return checks Checkout once and reloads the settled in
         requests.push(paid ? "paid invoice" : "issued invoice");
         return route.fulfill({ json: { data: {
           id: invoiceId, shipmentId: "6aad40fa-0cfc-459b-b56e-5ae1c1091b83", status: paid ? "PAID" : "ISSUED",
+          shipperDisplayName: "Test shipper", carrierDisplayName: "Test carrier", loadDescription: "Test load",
+          pickupCity: "Boston", pickupRegion: "MA", deliveryCity: "New York", deliveryRegion: "NY",
           linehaulCents: 10_000, detentionCents: 0, totalCents: 10_000, detentionCharges: [],
           issuedAt: "2026-12-01T07:00:00.000Z", paidAt: paid ? "2026-12-01T08:00:00.000Z" : null,
           latestPayment: { status: paid ? "SUCCEEDED" : "PENDING" },
@@ -45,6 +47,8 @@ test("a successful Stripe return checks Checkout once and reloads the settled in
     await page.goto(returnUrl);
     await page.getByText("Paid", { exact: true }).waitFor();
     await page.getByText("Succeeded", { exact: true }).waitFor();
+    await page.getByText("Billed to Test shipper · Payable to Test carrier", { exact: true }).waitFor();
+    await page.getByText("Boston, MA → New York, NY", { exact: true }).waitFor();
     assert.equal(page.url(), returnUrl);
     assert.equal(requests[0], "issued invoice");
     assert.ok(requests.indexOf("paid invoice") > requests.indexOf("checkout"));

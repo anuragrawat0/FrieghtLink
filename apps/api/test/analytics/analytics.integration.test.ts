@@ -8,7 +8,7 @@ import { requireTestDatabaseUrl } from "../setup/database.js";
 const prefix = `analytics-${randomUUID()}-`;
 const from = "2037-01-01T00:00:00.000Z";
 const to = "2037-01-02T00:00:00.000Z";
-const reports = ["lane-rates", "transit-times", "carrier-scorecards"] as const;
+const reports = ["lane-rates", "transit-times", "carrier-scorecards", "market-context"] as const;
 type Report = typeof reports[number];
 const dateQuery = new URLSearchParams({ from, to }).toString();
 let app: ReturnType<typeof buildApp>;
@@ -25,9 +25,9 @@ async function account(role: Role, name: string) {
 }
 
 async function carrier(name: string) {
-  const { user } = await account("CARRIER", name);
+  const { user, authorization } = await account("CARRIER", name);
   const profile = await app.prisma.carrierProfile.create({ data: { userId: user.id, verificationStatus: "APPROVED" } });
-  return { user, profile };
+  return { user, profile, authorization };
 }
 
 async function shipment(owner: typeof mainCarrier, input: {
@@ -96,7 +96,7 @@ afterAll(async () => {
   }
 });
 
-function request(report: Report, query = dateQuery, caller = admin) {
+function request(report: Report, query = dateQuery, caller: { authorization: string } = admin) {
   return app.inject({
     method: "GET", url: `/api/v1/analytics/${report}?${query}`, headers: { authorization: caller.authorization },
   });
@@ -130,6 +130,49 @@ it("averages transit from pickup departure to arrival, rounds halves up, and sor
   });
 });
 
+it("attaches directional FAF truck figures to the matching city lanes in whole tons and dollars", async () => {
+  const report = await result("market-context");
+  expect(report).toMatchObject({ from, to, source: "live", shipmentCount: 20 });
+  const { rows } = report;
+  expect(rows).toMatchObject(lanes);
+  expect(rows[1]).toEqual({ ...lanes[1], fafTruckTons: 17_528_400, fafTruckValueUsd: 53_674_000_000, topCommodity: "Other foodstuffs" });
+  expect(rows[3]).toEqual({ ...lanes[3], fafTruckTons: 11_370_500, fafTruckValueUsd: 43_448_000_000, topCommodity: "Other ag prods." });
+  expect(rows[4]).toEqual({ ...lanes[4], fafTruckTons: 1_227_534_400, fafTruckValueUsd: 1_514_963_000_000, topCommodity: "Gravel" });
+});
+
+it("keeps unmatched state pairs in the cohort and preserves reported zeros", async () => {
+  const deliveredAt = new Date("2037-02-01T12:00:00.000Z");
+  await shipment(mainCarrier, { lane: ["Anchorage", "AK", "Birmingham", "AL"], rate: 10_000, transitMs: 5_000, onTime: true, deliveredAt });
+  await shipment(mainCarrier, { lane: ["Anchorage", "AK", "Honolulu", "HI"], rate: 10_000, transitMs: 5_000, onTime: true, deliveredAt });
+  const query = new URLSearchParams({ from: "2037-02-01T00:00:00.000Z", to: "2037-02-02T00:00:00.000Z" }).toString();
+  expect(await result("market-context", query)).toMatchObject({ shipmentCount: 2, rows: [
+    { pickupRegion: "AK", deliveryRegion: "AL", fafTruckTons: 0, fafTruckValueUsd: 0, topCommodity: "Transport equip." },
+    { pickupRegion: "AK", deliveryRegion: "HI", fafTruckTons: null, fafTruckValueUsd: null, topCommodity: null },
+  ] });
+});
+
+it("includes sample deliveries on the last selected UTC day and excludes the following day and live loads", async () => {
+  const base = { lane: ["Boston", "MA", "New York", "NY"] as [string, string, string, string],
+    rate: 10_000, transitMs: 5_000, onTime: true };
+  const endOfDay = new Date("2026-12-02T23:59:59.999Z");
+  await shipment(mainCarrier, { ...base, isSample: true, deliveredAt: endOfDay });
+  await shipment(mainCarrier, { ...base, isSample: true, deliveredAt: new Date("2026-12-03T00:00:00.000Z") });
+  await shipment(mainCarrier, { ...base, deliveredAt: endOfDay });
+  const query = new URLSearchParams({
+    from: "2026-09-04T00:00:00.000Z", to: "2026-12-03T00:00:00.000Z", source: "sample",
+  }).toString();
+  for (const report of reports) expect(await result(report, query)).toMatchObject({ source: "sample", shipmentCount: 1 });
+});
+
+it("requires authentication and excludes carriers from market context", async () => {
+  const unauthenticated = await app.inject({ method: "GET", url: `/api/v1/analytics/market-context?${dateQuery}` });
+  expect(unauthenticated.statusCode).toBe(401);
+  expect(unauthenticated.json().error.code).toBe("UNAUTHENTICATED");
+  const forbidden = await request("market-context", dateQuery, mainCarrier);
+  expect(forbidden.statusCode).toBe(403);
+  expect(forbidden.json().error.code).toBe("FORBIDDEN");
+});
+
 it("includes arrivals at their deadline, rounds scorecards, and sorts by count then profile ID", async () => {
   const rows = otherCarriers.map(({ profile, user }, index) => ({
     carrierProfileId: profile.id, carrierDisplayName: user.displayName, deliveredCount: 2,
@@ -151,6 +194,7 @@ it.each(reports)("%s returns only the selected cohort and returns empty totals f
     "lane-rates": { shipmentCount: 1, averageRateCents: 90_000 },
     "transit-times": { shipmentCount: 1, averageTransitSeconds: 60 },
     "carrier-scorecards": { deliveredCount: 1, onTimeCount: 1, onTimePercent: 100, averageTransitSeconds: 60 },
+    "market-context": { shipmentCount: 1, fafTruckTons: 1_227_534_400 },
   };
   expect(sample.rows).toMatchObject([expected[report]]);
   const emptyStart = "2036-01-01T00:00:00.000Z";

@@ -13,6 +13,7 @@ import type { InvoiceDetail } from "../billing/types";
 import { nearestCity } from "../loads/cities";
 import { CarrierTracking } from "./CarrierTracking";
 import { checkpointLabels, shipmentStatus, type Checkpoint, type ShipmentDetail, type ShipmentRole } from "./types";
+import { LocalTime, StatusBadge } from "../ui/presentation";
 
 const ShipmentMap = dynamic(() => import("./ShipmentMap"), { ssr: false, loading: () => <p role="status">Loading map…</p> });
 
@@ -26,10 +27,6 @@ async function readCheckpoints(shipmentId: string, signal: AbortSignal) {
     checkpoints.push(...data);
     if (!meta?.hasMore) return checkpoints;
   }
-}
-
-function displayTime(time: string) {
-  return new Date(time).toLocaleString();
 }
 
 export function ShipmentPage({ shipmentId, role }: { shipmentId: string; role: ShipmentRole }) {
@@ -112,41 +109,42 @@ export function ShipmentPage({ shipmentId, role }: { shipmentId: string; role: S
   const latest = gpsEnded ? delivery : trail.at(-1) ?? pickup;
 
   return <>
-    <nav aria-label="Shipment"><Link href={`/${role}/shipments`}>My shipments</Link>{" · "}
-      <Link href={`/${role}/loads/${load.id}`}>View load</Link>{" · "}
-      <Link href={`/${role}/invoices`}>Invoices</Link>
-      {role === "carrier" && <> · <Link href="/carrier/payout-statements">Payout statements</Link></>}</nav>
+    <nav className="context-nav" aria-label="Shipment">
+      <Link href={`/${role}/shipments`}>My shipments</Link>
+      <Link href={`/${role}/loads/${load.id}`}>View load</Link>
+    </nav>
     <h1>{load.description}</h1>
-    <p>Viewing as {role}</p>
-    <p>{load.pickupCity}, {load.pickupRegion} to {load.deliveryCity}, {load.deliveryRegion}</p>
-    <dl>
-      <dt>Status</dt><dd>{shipmentStatus[shipment.status]}</dd>
-      {shipment.deliveredAt ? <><dt>Delivery</dt><dd>Delivered at <time dateTime={shipment.deliveredAt}>{displayTime(shipment.deliveredAt)}</time></dd></>
-        : <><dt>ETA</dt><dd>{shipment.currentEtaAt ? <time dateTime={shipment.currentEtaAt}>{displayTime(shipment.currentEtaAt)}</time>
-          : "ETA available after pickup"}</dd></>}
-    </dl>
     {error && <p role="alert">{error}</p>}
-    <ShipmentMap pickup={pickup} delivery={delivery} trail={trail} latest={latest} />
-    {gpsEnded && <p>GPS tracking ends at delivery arrival.</p>}
+    <section className="card" aria-label="Shipment tracking">
+      <p className="muted">Viewing as {role}</p>
+      <h2>{load.pickupCity}, {load.pickupRegion} to {load.deliveryCity}, {load.deliveryRegion}</h2>
+      <dl>
+        <dt>Status</dt><dd><StatusBadge status={shipment.status} label={shipmentStatus[shipment.status]} live /></dd>
+        {shipment.deliveredAt ? <><dt>Delivery</dt><dd>Delivered at <LocalTime value={shipment.deliveredAt} /></dd></>
+          : <><dt>ETA</dt><dd>{shipment.currentEtaAt ? <LocalTime value={shipment.currentEtaAt} /> : "ETA available after pickup"}</dd></>}
+      </dl>
+      <ShipmentMap pickup={pickup} delivery={delivery} trail={trail} latest={latest} />
+      {gpsEnded && <p className="muted">GPS tracking ends at delivery arrival.</p>}
+    </section>
     {role === "carrier" && <CarrierTracking shipment={shipment} checkpoints={checkpoints} onChange={refresh} />}
-    <section>
+    <section className="card">
       <h2>Checkpoint timeline</h2>
-      <ol>{checkpoints.map(({ id, kind, occurredAt, latitude, longitude }) => {
+      {checkpoints.length ? <ol className="card-list">{checkpoints.map(({ id, kind, occurredAt, latitude, longitude }) => {
         const hasPosition = kind === "GPS" && latitude !== null && longitude !== null;
         return <li key={id}>
           {hasPosition
             ? <span title={`${latitude.toFixed(4)}, ${longitude.toFixed(4)}`}>{checkpointLabels[kind]} · near {nearestCity(latitude, longitude)}</span>
             : checkpointLabels[kind]}
-          {" · "}<time dateTime={occurredAt}>{displayTime(occurredAt)}</time>
+          {" · "}<LocalTime value={occurredAt} />
         </li>;
-      })}</ol>
+      })}</ol> : <p className="empty">No checkpoints recorded yet.</p>}
+      {shipment.proofOfDelivery && <button className="secondary" type="button" onClick={downloadProof}>Download proof of delivery</button>}
+      {downloadError && <p role="alert">{downloadError}</p>}
     </section>
-    {shipment.proofOfDelivery && <button type="button" onClick={downloadProof}>Download proof of delivery</button>}
-    {downloadError && <p role="alert">{downloadError}</p>}
-    {invoice && <section>
+    {invoice && <section className="card">
       <h2>Invoice</h2>
       {role === "shipper" && <p><Link href={`/shipper/invoices/${invoice.id}`}>View invoice</Link></p>}
-      <p>{invoice.status === "PAID" ? "Paid" : "Issued"}</p>
+      <p><StatusBadge status={invoice.status} /></p>
       <p>Total {formatRate(invoice.totalCents)}</p>
       <DetentionLines invoice={invoice} />
     </section>}

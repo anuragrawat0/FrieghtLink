@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useRequestScope } from "../../lib/use-request-scope";
 import type { AdminCarrier, CarrierProfile } from "./types";
 import { VerificationBadge } from "./VerificationBadge";
+import { Table } from "../ui/presentation";
 
 const pageSize = 20;
 
@@ -35,11 +36,17 @@ export function PendingCarriersPage() {
   return <section>
     <h1>Pending carrier reviews</h1>
     {error && <p role="alert">{error}</p>}
-    {rows ? (rows.length ? <ul>{rows.map(({ carrierProfile, user }) => <li key={carrierProfile.id}>
-      <Link href={`/admin/carriers/${carrierProfile.id}`}>{user.displayName}</Link> — {carrierProfile.motorCarrierLicense}
-    </li>)}</ul> : <p>No pending reviews.</p>) : !error && <p role="status">Loading reviews…</p>}
-    {offset > 0 && <button onClick={() => goToPage(offset - pageSize)}>Previous</button>}{" "}
-    {rows && hasMore && <button onClick={() => goToPage(offset + pageSize)}>Next</button>}
+    {rows ? (rows.length ? <Table label="Pending carrier reviews" headers={["Carrier", "Motor carrier license", "Status"]}>
+      {rows.map(({ carrierProfile, user }) => <tr key={carrierProfile.id}>
+        <td><Link href={`/admin/carriers/${carrierProfile.id}`}>{user.displayName}</Link></td>
+        <td>{carrierProfile.motorCarrierLicense}</td>
+        <td><VerificationBadge status={carrierProfile.verificationStatus} /></td>
+      </tr>)}
+    </Table> : <p className="empty">No pending reviews.</p>) : !error && <p role="status">Loading reviews…</p>}
+    <div className="actions">
+      {offset > 0 && <button className="secondary" onClick={() => goToPage(offset - pageSize)}>Previous</button>}
+      {rows && hasMore && <button className="secondary" onClick={() => goToPage(offset + pageSize)}>Next</button>}
+    </div>
   </section>;
 }
 
@@ -101,10 +108,10 @@ export function CarrierReviewPage({ id }: { id: string }) {
   const profile = carrier?.carrierProfile;
   return <section>
     <h1>Carrier review</h1>
-    <Link href="/admin/carriers">Pending reviews</Link>
+    <nav className="context-nav" aria-label="Review"><Link href="/admin/carriers">Pending reviews</Link></nav>
     {error && <p role="alert">{error}</p>}
     {!carrier && !error && <p role="status">Loading carrier…</p>}
-    {carrier && profile && <>
+    {carrier && profile && <div className="card" aria-busy={busy}>
       <h2>{carrier.user.displayName}</h2>
       <p><VerificationBadge status={profile.verificationStatus} /></p>
       <dl>
@@ -113,7 +120,7 @@ export function CarrierReviewPage({ id }: { id: string }) {
         <dt>Safety rating</dt><dd>{profile.safetyRating?.replaceAll("_", " ") ?? "—"}</dd>
         {profile.reviewNote && <><dt>Reviewer note</dt><dd>{profile.reviewNote}</dd></>}
       </dl>
-      {profile.insurance && <button type="button" disabled={busy} onClick={download}>Download certificate</button>}
+      {profile.insurance && <button className="secondary" type="button" disabled={busy} onClick={download}>Download certificate</button>}
       {profile.verificationStatus === "PENDING" && <form onSubmit={review}>
         <fieldset disabled={busy}>
           <legend>Verification decision</legend>
@@ -130,6 +137,7 @@ export function CarrierReviewPage({ id }: { id: string }) {
           <button>{decision === "APPROVED" ? "Approve carrier" : "Reject carrier"}</button>
         </fieldset>
       </form>}
-    </>}
+      {busy && <p role="status">Working on the carrier review…</p>}
+    </div>}
   </section>;
 }

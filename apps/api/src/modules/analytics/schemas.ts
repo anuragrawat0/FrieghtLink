@@ -13,6 +13,12 @@ export const analyticsQuery = objectSchema({ from: timestamp, to: timestamp, sou
 const rows = {
   "lane-rates": objectSchema({ ...lane, averageRateCents: count }),
   "transit-times": objectSchema({ ...lane, averageTransitSeconds: count }),
+  "market-context": objectSchema({
+    ...lane,
+    fafTruckTons: { ...count, nullable: true },
+    fafTruckValueUsd: { ...count, nullable: true },
+    topCommodity: { ...text, nullable: true },
+  }),
   "carrier-scorecards": objectSchema({
     carrierProfileId: uuid, carrierDisplayName: text, deliveredCount: count, onTimeCount: count,
     onTimePercent: { type: "number", minimum: 0, maximum: 100 }, averageTransitSeconds: count,

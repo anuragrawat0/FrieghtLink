@@ -6,6 +6,7 @@ import markerIcon from "leaflet/dist/images/marker-icon.png";
 import markerIconRetina from "leaflet/dist/images/marker-icon-2x.png";
 import markerShadow from "leaflet/dist/images/marker-shadow.png";
 import "leaflet/dist/leaflet.css";
+import styles from "./shipment.module.css";
 
 function markerUrl(asset: string | { src: string }) {
   return typeof asset === "string" ? asset : asset.src;
@@ -47,5 +48,5 @@ export default function ShipmentMap({ pickup, delivery, trail, latest }: {
       .addTo(layer).bindTooltip("Latest position");
   }, [pickupLat, pickupLng, deliveryLat, deliveryLng, trail, latest]);
 
-  return <div ref={container} aria-label="Shipment map" role="region" style={{ height: "min(360px, 60vh)", maxWidth: 800 }} />;
+  return <div className={styles.map} ref={container} aria-label="Shipment map" role="region" />;
 }

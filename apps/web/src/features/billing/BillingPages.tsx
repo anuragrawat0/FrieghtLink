@@ -5,10 +5,12 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { connectSocket } from "../../lib/socket";
 import { useRequestScope } from "../../lib/use-request-scope";
 import { formatRate } from "../bids/types";
-import type { BillingRole, Invoice, InvoiceDetail, Payout } from "./types";
+import { LocalTime, ShortId, StatusBadge, Table } from "../ui/presentation";
+import type { BillingDisplay, BillingRole, Invoice, InvoiceDetail, Payout } from "./types";
 
 type BillingEvent = "invoice:updated" | "payment:updated" | "payout:created";
 type ResourcePath = "/invoices" | "/payout-statements";
+const displayHeaders = ["Shipper", "Carrier", "Lane"];
 
 function useBillingRefresh(refresh: () => void, event: BillingEvent, invoiceId?: string, secondEvent?: BillingEvent) {
   useEffect(() => {
@@ -26,8 +28,8 @@ function useBillingRefresh(refresh: () => void, event: BillingEvent, invoiceId?:
   }, [event, invoiceId, refresh, secondEvent]);
 }
 
-function BillingList<T extends { id: string }>({ role, path, title, event, renderRow }: {
-  role: BillingRole; path: ResourcePath; title: string; event: BillingEvent; renderRow: (row: T) => ReactNode;
+function BillingList<T extends { id: string }>({ path, title, event, headers, empty, renderCells }: {
+  path: ResourcePath; title: string; event: BillingEvent; headers: string[]; empty: string; renderCells: (row: T) => ReactNode;
 }) {
   const pageSize = 20;
   const [offset, setOffset] = useState(0);
@@ -48,47 +50,73 @@ function BillingList<T extends { id: string }>({ role, path, title, event, rende
   }
 
   return <>
-    <nav><Link href={`/${role}`}>Home</Link>{role !== "shipper" && <> · <Link href={`/${role}${path === "/invoices" ? "/payout-statements" : "/invoices"}`}>
-      {path === "/invoices" ? "Payout statements" : "Invoices"}
-    </Link></>}</nav>
     <h1>{title}</h1>
     {error && <p role="alert">{error}</p>}
     {!page && !error && <p role="status">Loading…</p>}
-    {page && (page.rows.length ? <ul>{page.rows.map((row) => <li key={row.id}>{renderRow(row)}</li>)}</ul> : <p>No records on this page.</p>)}
-    {offset > 0 && <button onClick={() => goTo(offset - pageSize)}>Previous page</button>}{" "}
-    {page?.hasMore && <button onClick={() => goTo(offset + pageSize)}>Next page</button>}
+    {page && (page.rows.length ? <Table label={title} headers={headers}>
+      {page.rows.map((row) => <tr key={row.id}>{renderCells(row)}</tr>)}
+    </Table> : <p className="empty">{empty}</p>)}
+    <div className="actions">
+      {offset > 0 && <button className="secondary" onClick={() => goTo(offset - pageSize)}>Previous page</button>}
+      {page?.hasMore && <button className="secondary" onClick={() => goTo(offset + pageSize)}>Next page</button>}
+    </div>
+  </>;
+}
+
+function lane({ pickupCity, pickupRegion, deliveryCity, deliveryRegion }: BillingDisplay) {
+  return `${pickupCity}, ${pickupRegion} → ${deliveryCity}, ${deliveryRegion}`;
+}
+
+function BillingDisplayCells({ record }: { record: BillingDisplay }) {
+  return <>
+    <td>{record.shipperDisplayName}</td>
+    <td>{record.carrierDisplayName}</td>
+    <td>{lane(record)}<div><small>{record.loadDescription}</small></div></td>
+  </>;
+}
+
+function BillingDetailContext({ record }: { record: BillingDisplay }) {
+  return <>
+    <p>Billed to {record.shipperDisplayName} · Payable to {record.carrierDisplayName}</p>
+    <dl>
+      <dt>Lane</dt><dd>{lane(record)}</dd>
+      <dt>Load</dt><dd>{record.loadDescription}</dd>
+    </dl>
   </>;
 }
 
 export function InvoiceList({ role }: { role: BillingRole }) {
-  return <BillingList<Invoice> role={role} title="Invoices" path="/invoices" event="invoice:updated" renderRow={(invoice) => <>
-    {role === "shipper" ? <Link href={`/shipper/invoices/${invoice.id}`}>Invoice {invoice.id}</Link>
-      : <>Invoice {invoice.id}</>}
-    {" · "}{invoice.status === "PAID" ? "Paid" : "Issued"}
-    {role !== "carrier" && <> · {formatRate(invoice.totalCents)}</>}
+  return <BillingList<Invoice> title="Invoices" path="/invoices" event="invoice:updated"
+    headers={["Invoice", ...displayHeaders, "Status", "Issued", ...(role === "carrier" ? [] : ["Total"])]}
+    empty="No invoices on this page. Invoices appear after proof of delivery is recorded." renderCells={(invoice) => <>
+    <td>{role === "shipper" ? <Link href={`/shipper/invoices/${invoice.id}`}>Invoice <ShortId id={invoice.id} /></Link>
+      : <ShortId id={invoice.id} />}</td>
+    <BillingDisplayCells record={invoice} />
+    <td><StatusBadge status={invoice.status} /></td>
+    <td><LocalTime value={invoice.issuedAt} /></td>
+    {role !== "carrier" && <td className="number">{formatRate(invoice.totalCents)}</td>}
   </>} />;
 }
 
 export function PayoutList({ role }: { role: "carrier" | "admin" }) {
-  return <BillingList<Payout> role={role} title="Payout statements" path="/payout-statements" event="payout:created" renderRow={(payout) => <>
-    {role === "carrier" ? <Link href={`/carrier/payout-statements/${payout.id}`}>Statement {payout.id}</Link>
-      : <>Statement {payout.id} · Carrier {payout.carrierProfileId}</>}
-    {" · "}{formatRate(payout.amountCents)}{" · "}<DateValue value={payout.createdAt} />
+  return <BillingList<Payout> title="Payout statements" path="/payout-statements" event="payout:created"
+    headers={["Statement", ...displayHeaders, "Amount", "Created"]}
+    empty="No payout statements on this page. Statements appear after an invoice is paid." renderCells={(payout) => <>
+    <td>{role === "carrier" ? <Link href={`/carrier/payout-statements/${payout.id}`}>Statement <ShortId id={payout.id} /></Link>
+      : <ShortId id={payout.id} />}</td>
+    <BillingDisplayCells record={payout} />
+    <td className="number">{formatRate(payout.amountCents)}</td>
+    <td><LocalTime value={payout.createdAt} /></td>
   </>} />;
 }
 
-function DateValue({ value }: { value: string }) {
-  return <time dateTime={value}>{new Date(value).toLocaleString()}</time>;
-}
-
 export function DetentionLines({ invoice }: { invoice: InvoiceDetail }) {
-  return <ul>{invoice.detentionCharges.map((charge) => <li key={charge.stop}>
+  if (!invoice.detentionCharges.length) return <p className="empty">No detention charges recorded.</p>;
+  return <ul className="card-list">{invoice.detentionCharges.map((charge) => <li key={charge.stop}>
     {charge.stop === "PICKUP" ? "Pickup" : "Delivery"} detention · {formatRate(charge.amountCents)}
     {" · "}{charge.billableSeconds} billable seconds
   </li>)}</ul>;
 }
-
-const paymentLabels = { PENDING: "Pending", SUCCEEDED: "Succeeded", FAILED: "Failed" };
 
 export function ShipperInvoice({ invoiceId, checkout }: { invoiceId: string; checkout?: string }) {
   const [invoice, setInvoice] = useState<InvoiceDetail>();
@@ -130,27 +158,28 @@ export function ShipperInvoice({ invoiceId, checkout }: { invoiceId: string; che
   }
 
   return <>
-    <nav><Link href="/shipper/invoices">Invoices</Link>{invoice && <> · <Link href={`/shipper/shipments/${invoice.shipmentId}`}>Shipment</Link></>}</nav>
+    {invoice && <nav className="context-nav" aria-label="Invoice"><Link href={`/shipper/shipments/${invoice.shipmentId}`}>Shipment</Link></nav>}
     <h1>Invoice</h1>
     {error && <p role="alert">{error}</p>}
     {!invoice && !error && <p role="status">Loading invoice…</p>}
-    {invoice && <>
+    {invoice && <section className="card" aria-busy={paying}>
+      <BillingDetailContext record={invoice} />
       <dl>
-        <dt>Status</dt><dd role="status">{invoice.status === "PAID" ? "Paid" : "Issued"}</dd>
-        <dt>Payment</dt><dd>{invoice.latestPayment ? paymentLabels[invoice.latestPayment.status] : "No payment attempt"}</dd>
+        <dt>Status</dt><dd><StatusBadge status={invoice.status} live /></dd>
+        <dt>Payment</dt><dd>{invoice.latestPayment ? <StatusBadge status={invoice.latestPayment.status} /> : "No payment attempt"}</dd>
         <dt>Linehaul</dt><dd>{formatRate(invoice.linehaulCents)}</dd>
-        <dt>Total</dt><dd>{formatRate(invoice.totalCents)}</dd>
-        {invoice.paidAt && <><dt>Paid at</dt><dd><DateValue value={invoice.paidAt} /></dd></>}
+        <dt>Total</dt><dd><strong>{formatRate(invoice.totalCents)}</strong></dd>
+        {invoice.paidAt && <><dt>Paid at</dt><dd><LocalTime value={invoice.paidAt} /></dd></>}
       </dl>
       <h2>Detention charges</h2>
       <DetentionLines invoice={invoice} />
       {invoice.status === "ISSUED" && <>
         {checkout === "success" && <p role="status">Waiting for payment confirmation from Stripe.</p>}
         {checkout === "cancelled" && <p role="status">Checkout was cancelled.</p>}
-        <button type="button" disabled={paying} onClick={pay}>Pay with Stripe</button>
+        <button type="button" disabled={paying} onClick={pay}>{paying ? "Opening Stripe…" : "Pay with Stripe"}</button>
       </>}
       {checkoutError && invoice.status === "ISSUED" && <p role="alert">{checkoutError}</p>}
-    </>}
+    </section>}
   </>;
 }
 
@@ -167,14 +196,16 @@ export function CarrierPayout({ statementId }: { statementId: string }) {
   useBillingRefresh(refresh, "payout:created");
 
   return <>
-    <nav><Link href="/carrier/payout-statements">Payout statements</Link> · <Link href="/carrier/invoices">Invoices</Link></nav>
     <h1>Payout statement</h1>
     {error && <p role="alert">{error}</p>}
     {!payout && !error && <p role="status">Loading payout statement…</p>}
-    {payout && <dl>
-      <dt>Invoice</dt><dd>{payout.invoiceId}</dd>
-      <dt>Amount</dt><dd>{formatRate(payout.amountCents)}</dd>
-      <dt>Created</dt><dd><DateValue value={payout.createdAt} /></dd>
-    </dl>}
+    {payout && <section className="card" aria-label="Statement details">
+      <BillingDetailContext record={payout} />
+      <dl>
+        <dt>Invoice</dt><dd><ShortId id={payout.invoiceId} /></dd>
+        <dt>Amount</dt><dd><strong>{formatRate(payout.amountCents)}</strong></dd>
+        <dt>Created</dt><dd><LocalTime value={payout.createdAt} /></dd>
+      </dl>
+    </section>}
   </>;
 }

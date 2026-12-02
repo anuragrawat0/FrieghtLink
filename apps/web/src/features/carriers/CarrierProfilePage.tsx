@@ -6,6 +6,7 @@ import { connectSocket } from "../../lib/socket";
 import { useRequestScope } from "../../lib/use-request-scope";
 import { safetyRatings, type CarrierProfile } from "./types";
 import { VerificationBadge } from "./VerificationBadge";
+import { LocalTime } from "../ui/presentation";
 
 export function CarrierProfilePage() {
   const [profile, setProfile] = useState<CarrierProfile>();
@@ -62,13 +63,13 @@ export function CarrierProfilePage() {
   const editable = profile?.verificationStatus === "DRAFT" || profile?.verificationStatus === "REJECTED";
   return <section>
     <h1>Carrier verification</h1>
-    <Link href="/carrier/loads">Browse loads</Link>{" · "}<Link href="/carrier/bids">My bids</Link>{" · "}
-    <Link href="/carrier/shipments">My shipments</Link>{" · "}
-    <Link href="/carrier/invoices">Invoices</Link>{" · "}
-    <Link href="/carrier/payout-statements">Payout statements</Link>
+    <div className="actions">
+      <Link className="button secondary" href="/carrier/loads">Browse loads</Link>
+      <Link className="button secondary" href="/carrier/shipments">My shipments</Link>
+    </div>
     {error && <p role="alert">{error}</p>}
     {!profile && !error && <p role="status">Loading profile…</p>}
-    {profile && <>
+    {profile && <div className="card" aria-busy={busy}>
       <p><VerificationBadge status={profile.verificationStatus} /></p>
       {profile.reviewNote && <p>Reviewer note — {profile.reviewNote}</p>}
       <form onSubmit={saveProfile} key={`${profile.motorCarrierLicense}:${profile.safetyRating}`}>
@@ -82,15 +83,16 @@ export function CarrierProfilePage() {
           {editable && <button>Save profile</button>}
         </fieldset>
       </form>
-      <p>{profile.insurance ? `Insurance uploaded ${new Date(profile.insurance.uploadedAt).toLocaleString()}.` : "No insurance certificate uploaded."}</p>
+      <p className="muted">{profile.insurance ? <>Insurance uploaded <LocalTime value={profile.insurance.uploadedAt} />.</> : "No insurance certificate uploaded."}</p>
       {editable && <>
-        <form onSubmit={uploadInsurance}>
+        <form className="actions" onSubmit={uploadInsurance}>
           <label>Insurance certificate <input type="file" name="file" accept="application/pdf,image/jpeg,image/png" required disabled={busy} /></label>
-          <button disabled={busy}>Upload certificate</button>
+          <button className="secondary" disabled={busy}>Upload certificate</button>
         </form>
         <p><button type="button" disabled={busy || !profile.motorCarrierLicense || !profile.safetyRating || !profile.insurance}
           onClick={() => changeProfile("/carriers/me/verification", { method: "POST" })}>Submit for review</button></p>
       </>}
-    </>}
+      {busy && <p role="status">Updating carrier profile…</p>}
+    </div>}
   </section>;
 }
