@@ -124,6 +124,10 @@ Add each business module as a Fastify plugin in [`apps/api/src/modules/index.ts`
 
 ## Known limitations
 
+- Sessions expire after one hour. Sign in again when the session expires, since automatic refresh is unavailable.
+- After assignment, cancellation and refunds are outside the demo scope.
+- Email verification and password reset are outside the demo scope.
+- On Windows, run `npm test` from a `C:\` path to avoid a Vitest drive-letter issue.
 - Simulated GPS generates points around a straight line without following roads. ETA uses straight-line distance and a fixed speed.
 - Carrier verification is manual. Admins check the uploaded certificate for expiry and a matching carrier name, then review the MC number format and safety rating.
 - Carrier-entered delivery arrival times are trusted in the demo.

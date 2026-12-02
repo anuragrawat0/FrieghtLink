@@ -4,7 +4,9 @@ Before presenting, start the stack, run the sample seed, and keep the Stripe san
 
 ## 0:00–0:55 · Register and submit for verification
 
-**Normal window.** Choose **Register** and create a carrier with a new email address. On **Profile**, enter `MC-123456`, select **Satisfactory**, and choose **Save profile**. Select the demo insurance file, choose **Upload certificate**, then **Submit for review**. Point out the **Pending review** badge.
+**Normal window.** Choose **Register** and create a carrier with a new email address. On **Profile**, enter an MC number, select **SATISFACTORY**, and choose **Save profile**. Select the demo insurance file, choose **Upload certificate**, then **Submit for review**. Point out the **Pending review** badge.
+
+Use a new MC number (e.g. `MC-100001`, `MC-100002`…) for each rehearsal.
 
 ## 0:55–1:40 · Review and approve
 
