@@ -15,6 +15,7 @@ a{color:#0847C2;text-decoration:none}a:hover{color:#0B5FFF}
 button{transition:transform .15s ease-out,background-color .15s ease-out}button:active{transform:scale(.98)}
 .pri:hover{background:#2A313B!important}.sec:hover{background:#F3F4F6!important}
 a:focus-visible,button:focus-visible{outline:2px solid #0B5FFF;outline-offset:2px}
+@keyframes ping{75%,100%{transform:scale(2.4);opacity:0}}.pg{animation:ping 1.5s cubic-bezier(0,0,.2,1) infinite;transform-box:fill-box;transform-origin:center}
 @keyframes inn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
 .new{animation:inn .28s ease-out}
 .mv{transition:cx .7s cubic-bezier(.3,0,.2,1),cy .7s cubic-bezier(.3,0,.2,1)}.bar{transition:width .7s cubic-bezier(.3,0,.2,1)}
@@ -40,11 +41,11 @@ a:focus-visible,button:focus-visible{outline:2px solid #0B5FFF;outline-offset:2p
 <path d="{{ rest }}" stroke="#7D8FA6" stroke-width="3.5" stroke-dasharray="2 10" stroke-linecap="round"></path>
 <path d="{{ trail }}" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"></path>
 <path d="{{ trail }}" stroke="#0B5FFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"></path>
-<sc-for list="{{ dots }}" as="d" hint-placeholder-count="2"><circle cx="{{ d.x }}" cy="{{ d.y }}" r="5" fill="#fff" stroke="#0B5FFF" stroke-width="3"></circle></sc-for>
-<circle cx="153" cy="190" r="10" fill="#0B0F14" stroke="#fff" stroke-width="4"></circle>
-<circle cx="847" cy="570" r="9" fill="#fff" stroke="#0B0F14" stroke-width="5"></circle>
-<circle class="mv" cx="{{ tx }}" cy="{{ ty }}" r="30" fill="#0B5FFF" fill-opacity=".16"></circle>
-<circle class="mv" cx="{{ tx }}" cy="{{ ty }}" r="13" fill="#0B5FFF" stroke="#fff" stroke-width="5"></circle>
+<sc-for list="{{ dots }}" as="d" hint-placeholder-count="2"><circle cx="{{ d.x }}" cy="{{ d.y }}" r="3.5" fill="#fff" stroke="#0B5FFF" stroke-width="2.5"></circle></sc-for>
+<circle cx="153" cy="190" r="6.5" fill="#0B0F14" stroke="#fff" stroke-width="3"></circle>
+<circle cx="847" cy="570" r="6" fill="#fff" stroke="#0B0F14" stroke-width="3.5"></circle>
+<sc-if value="{{ live }}" hint-placeholder-val="{{ true }}"><circle class="mv pg" cx="{{ tx }}" cy="{{ ty }}" r="8" fill="#0B5FFF" fill-opacity=".5"></circle></sc-if>
+<circle class="mv" cx="{{ tx }}" cy="{{ ty }}" r="7" fill="#0B5FFF" stroke="#fff" stroke-width="2.5"></circle>
 <g font-size="18" font-weight="600" fill="#0B0F14" stroke="#F3F4F6" stroke-width="5" paint-order="stroke"><text x="153" y="230" text-anchor="middle">Chicago</text><text x="800" y="608">Columbus</text></g>
 </svg>
 <div style="position: absolute; left: 16px; bottom: 16px; display: flex; flex-direction: column; border-radius: 8px; overflow: hidden; background: #fff; box-shadow: 0 1px 2px rgba(11,15,20,.1), 0 6px 16px rgba(11,15,20,.1)"><button type="button" class="sec" aria-label="Zoom in" style="width: 44px; height: 44px; border: 0; border-bottom: 1px solid #E4E7EC; background: #fff; font: 400 20px Geist, sans-serif; color: #0B0F14">+</button><button type="button" class="sec" aria-label="Zoom out" style="width: 44px; height: 44px; border: 0; background: #fff; font: 400 20px Geist, sans-serif; color: #0B0F14">−</button></div>
@@ -67,7 +68,7 @@ a:focus-visible,button:focus-visible{outline:2px solid #0B5FFF;outline-offset:2p
 <section aria-label="Timeline" style="flex: 1; border-radius: 14px; background: #fff; padding: 24px; box-shadow: 0 0 0 1px rgba(11,15,20,.06), 0 1px 2px rgba(11,15,20,.04)">
 <h2 style="margin: 0 0 18px; font-size: 16px; font-weight: 600; letter-spacing: -.01em">Timeline</h2>
 <ol style="list-style: none; margin: 0; padding: 0">
-<sc-for list="{{ events }}" as="e" hint-placeholder-count="6"><li key="{{ e.name }}" class="{{ e.cls }}" style="position: relative; display: flex; justify-content: space-between; gap: 12px; padding: 0 0 18px 28px"><span aria-hidden="true" style="position: absolute; left: 5px; top: 8px; bottom: -8px; width: 2px; background: {{ e.line }}"></span><span aria-hidden="true" style="position: absolute; left: 0; top: 5px; box-sizing: border-box; width: 12px; height: 12px; border-radius: 99px; background: {{ e.fill }}; box-shadow: 0 0 0 3px #fff, 0 0 0 {{ e.ring }} rgba(11,95,255,.2)"></span><span style="font-weight: {{ e.weight }}; color: {{ e.ink }}">{{ e.name }}</span><span style="flex: none; font-size: 14px; color: #586273">{{ e.time }}</span></li></sc-for>
+<sc-for list="{{ events }}" as="e" hint-placeholder-count="6"><li key="{{ e.name }}" class="{{ e.cls }}" style="position: relative; display: flex; justify-content: space-between; gap: 12px; padding: 0 0 18px 28px"><span aria-hidden="true" style="position: absolute; left: 5px; top: 8px; bottom: -8px; width: 2px; background: {{ e.line }}"></span><span aria-hidden="true" style="position: absolute; left: 0; top: 5px; width: 12px; height: 12px; display: flex; align-items: center; justify-content: center"><sc-if value="{{ e.live }}" hint-placeholder-val="{{ false }}"><span class="pg" style="position: absolute; width: 10px; height: 10px; border-radius: 99px; background: #1FA25A; opacity: .5"></span></sc-if><span style="position: relative; display: flex; align-items: center; justify-content: center; flex: none; width: {{ e.size }}; height: {{ e.size }}; border-radius: 99px; background: #1FA25A; box-shadow: 0 0 0 3px #fff"><sc-if value="{{ e.final }}" hint-placeholder-val="{{ false }}"><svg width="10" height="10" viewBox="0 0 20 20" fill="none"><path d="M4.500 10.500l3.700 3.700L15.500 6.500" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path></svg></sc-if></span></span><span style="font-weight: {{ e.weight }}; color: {{ e.ink }}">{{ e.name }}</span><span style="flex: none; font-size: 14px; color: #586273">{{ e.time }}</span></li></sc-for>
 </ol>
 </section>
 </div>
@@ -91,14 +92,14 @@ class Component extends DCLogic {
     if (stage === 'delivered') ev.push(['Delivered','5:49 PM']);
     ev.reverse();
     return {
-      moving: stage === 'moving', arrived: stage === 'arrived', delivered: stage === 'delivered', canPing: n < 4,
+      live: stage !== 'delivered', moving: stage === 'moving', arrived: stage === 'arrived', delivered: stage === 'delivered', canPing: n < 4,
       status: stage === 'delivered' ? 'Delivered' : 'In transit',
       pillBg: stage === 'delivered' ? '#E3F5EA' : '#EAF1FF', pillInk: stage === 'delivered' ? '#0B6B3A' : '#0847C2',
       etaLabel: stage === 'delivered' ? 'Delivered' : end ? 'Arrived' : 'Estimated arrival', eta: stage === 'delivered' ? '5:49 PM' : end ? '3:19 PM' : G[n][3],
       margin: end ? 'Arrived 2 h 41 min before the deadline' : G[n][4] + ' before the deadline',
       pct: Math.round(100 * (1 - km / 444)) + '%', done: (444 - km) + ' of 444 km', left: km ? km + ' km to go' : 'At the dock',
       trail: path(pts), rest: end ? '' : path([at, P[5]]), dots: pts.slice(1, -1).map((p) => ({ x: p[0], y: p[1] })), tx: at[0], ty: at[1],
-      events: ev.map((e, i) => ({ name: e[0], time: e[1], cls: i === 0 ? 'new' : '', fill: i === 0 ? '#0B5FFF' : '#9AA7B7', ring: i === 0 ? '6px' : '0px', line: i === ev.length - 1 ? 'transparent' : '#E1E6EC', weight: i === 0 ? 600 : 400, ink: i === 0 ? '#0B0F14' : '#333D4A' })),
+      events: ev.map((e, i) => ({ name: e[0], time: e[1], cls: i === 0 ? 'new' : '', live: i === 0 && stage !== 'delivered', final: i === 0 && stage === 'delivered', size: i === 0 && stage === 'delivered' ? '16px' : i === 0 ? '7px' : '8px', line: i === ev.length - 1 ? 'transparent' : '#CDEBD9', weight: i === 0 ? 600 : 400, ink: i === 0 ? '#0B0F14' : '#333D4A' })),
       ping: () => this.setState({ n: Math.min(4, n + 1) }), arrive: () => this.setState({ stage: 'arrived' }), deliver: () => this.setState({ stage: 'delivered' })
     };
   }
