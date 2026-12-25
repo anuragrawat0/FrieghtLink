@@ -13,6 +13,7 @@ These files are the visual source of truth for the UI revamp. Where they differ 
 | `LandingPhone.dc.html`, `ShipmentPhone.dc.html` | Wrappers that show those two at 390 px | 1 |
 | `Controls.dc.html` | Buttons and their states, date and time picker, sign-out dialog. Replaces every existing control. | 2 |
 | `CreateLoad.dc.html` | Post a load, with city search and live route preview | 2 |
+| `MyBids.dc.html` | My bids. The pattern for every list and every tab or filter. | 3 |
 | `Overview.dc.html` | Shipper overview | 2 |
 | `Negotiation.dc.html` | Load detail and offer thread, shipper view | 2 |
 | `Invoice.dc.html` | Invoice, shipper view | 3 |
@@ -26,6 +27,8 @@ Each file is HTML with inline styles, so read exact sizes, colours and spacing f
 - **Landing sections.** The sections in `Main.dc.html` replace the landing list in the prompt.
 - **Live demo in the landing.** Render the real tracking component with local sample data and a visible "Sample shipment" label. It must not call the API or need sign-in. Its map can load when it comes near the viewport.
 - **Landing story.** Pin the section for one full screen of scroll per stop, with scrub 1, so it reads slowly. The truck can also be dragged on desktop: dragging updates the scroll position, so scroll and drag can never disagree. On release it settles on the nearest stop. Arrow keys move it one stop. On touch and with reduced motion, tap a stop instead.
+- **Hero truck.** After the intro it can be dragged along the route with the pointer, and moved with arrow keys. Project the pointer onto the curve by arc length. The blue line fills to the truck, and the two cards change with it: nearest city, At pickup, In transit, Delivered. Let it stay where it is dropped. Leave vertical scrolling free on touch (`touch-action: pan-y`).
+- **Footer wordmark.** Lies flat on the ground behind the closing section, between the heading and the rule, and takes no height of its own. CSS perspective with `rotateX(54deg)`, no WebGL. Real text, `aria-hidden`, `pointer-events: none`. At rest it is barely lighter than the background, like a shadow. On hover a soft light fades in under the pointer (350 ms) and fades out on leave. The heading, button and links always sit above it. Touch and reduced motion get the resting state.
 - **Detention slider.** Use a native range input styled with our tokens and the real formula from WORKFLOW section 12.
 - **Popovers and dialogs.** No native datalist, select popup, date input or `confirm()` anywhere. Popovers match the width and left edge of their field, 6 px below it. Set `color-scheme: light` on the root.
 - **Truck tonnage.** The mockup is static. Count the numbers up and grow the bars once, together, when they enter the viewport.
@@ -48,6 +51,15 @@ All of it fits the current API. Do not add endpoints.
 | Route preview when posting | Same Haversine and 65 km/h rule as the ETA. Label both values as estimates. |
 | Analytics map | City coordinates from `features/loads/cities.ts`. Skip a lane if a city is missing there and say how many were skipped. |
 | Analytics totals | Weighted from the lane and carrier rows |
+
+## Feel
+
+- **Buttons are flat.** 40 px, radius 10, weight 500. Hover changes the fill, press scales to 0.98. No gradient, glow, lift or inner highlight.
+- **One border per field.** The border itself changes colour: `#C3CBD6` at rest, `#0B5FFF` on focus, `#C9372C` on error, plus a 3 px ring at 16% that touches it. Same radius on both. Never add an outline with an offset around a bordered field. Buttons and links keep the 2 px offset outline.
+- **Cards are quiet.** A 1 px ring plus a faint shadow. Larger shadows only on popovers, dialogs and the landing demo.
+- **Weight 500 for headings, 600 for figures.** Size and space carry the hierarchy.
+- **Space first.** App content is at most 1160 px wide with 48 px page padding and 18 px row padding. If a screen feels full, remove something before shrinking anything.
+- **Motion is 120 to 280 ms** and answers something the person did, or a record that really changed. If you notice an animation, it is too much.
 
 ## Effects: what to use and what to avoid
 
