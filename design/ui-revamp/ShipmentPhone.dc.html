@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shipment on a phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+body{margin:0;background:#F4F5F7}
+a{color:#0847C2;text-decoration:none}a:hover{color:#0B5FFF}
+button{transition:transform .15s ease-out,background-color .15s ease-out}button:active{transform:scale(.98)}
+.pri:hover{background:linear-gradient(#2C3541,#171C24)!important}.sec:hover{background:#fff!important}
+a:focus-visible,button:focus-visible{outline:2px solid #0B5FFF;outline-offset:2px}
+@keyframes inn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+.new{animation:inn .28s ease-out}
+.mv{transition:cx .7s cubic-bezier(.3,0,.2,1),cy .7s cubic-bezier(.3,0,.2,1)}.bar{transition:width .7s cubic-bezier(.3,0,.2,1)}
+@media(max-width:700px){[aria-label="Live map"]>div{min-height:0!important}.sb{flex-direction:row!important;align-items:center;gap:12px!important;padding:10px 12px!important;min-height:0!important}.sb-n{scrollbar-width:none;flex-direction:row!important;overflow-x:auto;flex:1;min-width:0}.sb-n a{flex:none}.sb-n svg{display:none}.sb-u{display:none!important}.sb-l{font-size:0!important;padding:4px!important}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div style="width: 100%"><dc-import name="Shipment" hint-size="100%,1420px"></dc-import></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1420}}'>
+class Component extends DCLogic { renderVals() { return {}; } }
+</script>
+</body>
+</html>

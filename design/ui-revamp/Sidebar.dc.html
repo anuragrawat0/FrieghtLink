@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>App sidebar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400;500&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="sb" style="box-sizing: border-box; min-height: 100%; padding: 20px 12px; background: #fff; box-shadow: inset -1px 0 0 #E4E7EC; display: flex; flex-direction: column; gap: 28px; font-family: Geist, 'Helvetica Neue', Arial, sans-serif; font-size: 14px; color: #0B0F14">
+<div class="sb-l" style="display: flex; align-items: center; gap: 10px; padding: 4px 12px; font-size: 17px; font-weight: 600; letter-spacing: -.02em"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true"><rect width="26" height="26" rx="7" fill="#0B5FFF"></rect><path d="M7 18V8h9M7 13h6" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="18" cy="18" r="2" fill="#fff"></circle></svg>FreightLink</div>
+<nav class="sb-n" aria-label="App" style="display: flex; flex-direction: column; gap: 2px">
+<sc-for list="{{ items }}" as="i" hint-placeholder-count="4">
+<a href="{{ i.href }}" aria-current="{{ i.current }}" style="display: flex; align-items: center; gap: 12px; min-height: 44px; box-sizing: border-box; padding: 0 12px; border-radius: 8px; text-decoration: none; font-weight: 500; background: {{ i.bg }}; color: {{ i.ink }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ i.icon }}"></path></svg><span style="flex: 1">{{ i.label }}</span></a>
+</sc-for>
+</nav>
+<div class="sb-u" style="margin-top: auto; display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 12px; background: #F4F5F7"><span style="flex: none; width: 34px; height: 34px; border-radius: 99px; background: #0B0F14; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600">{{ initials }}</span><span style="min-width: 0"><span style="display: block; font-weight: 500">{{ person }}</span><span style="display: block; font-size: 13px; color: #586273">{{ roleName }}</span></span></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"role":{"editor":"enum","options":["shipper","carrier","admin"],"default":"shipper"},"active":{"editor":"text","default":"Overview"},"$preview":{"width":240,"height":640}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const role = this.props.role ?? 'shipper', active = this.props.active ?? 'Overview';
+    const I = {
+      Overview: 'M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 7h6V4h-6z',
+      Loads: 'M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8',
+      Shipments: 'M2 6h12v11H2zM14 10h4l4 4v3h-8M7 19.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4M18 19.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4',
+      Invoices: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
+      Bids: 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5',
+      Payouts: 'M3 7h18v12H3zM3 11h18M7 15h3',
+      Check: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.500-1-8-4-8-9V6zM8.500 12l2.500 2.500 4.500-5',
+      Chart: 'M4 20V10M10 20V4M16 20v-7M21 20H3'
+    };
+    const sets = {
+      shipper: [['Overview','Overview','Overview.dc.html'],['Loads','Loads','Negotiation.dc.html'],['Shipments','Shipments','Shipment.dc.html'],['Invoices','Invoices','Invoice.dc.html']],
+      carrier: [['Overview','Overview','Shipment.dc.html'],['Open loads','Loads','Shipment.dc.html'],['My bids','Bids','Shipment.dc.html'],['Shipments','Shipments','Shipment.dc.html'],['Invoices','Invoices','Invoice.dc.html'],['Payouts','Payouts','Shipment.dc.html'],['Profile','Check','Shipment.dc.html']],
+      admin: [['Carrier reviews','Check','Analytics.dc.html'],['Analytics','Chart','Analytics.dc.html'],['Invoices','Invoices','Invoice.dc.html'],['Payouts','Payouts','Analytics.dc.html']]
+    };
+    const who = { shipper: ['Maya Collins','MC','Shipper'], carrier: ['North Ridge Freight','NR','Carrier, approved'], admin: ['Demo Admin','DA','Admin'] }[role];
+    return {
+      person: who[0], initials: who[1], roleName: who[2],
+      items: sets[role].map((x) => ({ label: x[0], icon: I[x[1]], href: x[2], current: x[0] === active ? 'page' : undefined, bg: x[0] === active ? '#EAF1FF' : 'transparent', ink: x[0] === active ? '#0847C2' : '#465061' }))
+    };
+  }
+}
+</script>
+</body>
+</html>

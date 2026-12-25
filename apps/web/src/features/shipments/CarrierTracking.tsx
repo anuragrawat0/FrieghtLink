@@ -1,37 +1,51 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { useRequestScope } from "../../lib/use-request-scope";
+import { AnimatePresence, motion } from "motion/react";
+import { useState } from "react";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../components/ui/alert-dialog";
+import { ActionButton, useActionPhase } from "../ui/action-button";
+import { swap } from "../ui/motion";
+import { Notice } from "../ui/presentation";
+import { ProofForm } from "./ProofForm";
 import { checkpointLabels, type Checkpoint, type ShipmentDetail, type TrackingKind } from "./types";
 
-const gpsSteps = 9;
+export type CheckpointInput = { clientEventId: string; kind: TrackingKind; occurredAt: string; latitude?: number; longitude?: number };
+export type WriteResult = { onSuccess: () => void; onError: (failure: unknown) => void };
 
-export function CarrierTracking({ shipment, checkpoints, onChange }: {
-  shipment: ShipmentDetail; checkpoints: Checkpoint[]; onChange: () => void;
+export function CarrierTracking({ shipment, checkpoints, onCheckpoint, onProof, gpsSteps = 9, samplePhoto }: {
+  shipment: ShipmentDetail; checkpoints: Checkpoint[];
+  onCheckpoint: (checkpoint: CheckpointInput, result: WriteResult) => void;
+  onProof: (form: FormData, result: WriteResult) => void;
+  gpsSteps?: number;
+  /** For the landing page: a photo is already chosen, and nothing is permanent enough to confirm. */
+  samplePhoto?: string;
 }) {
-  const { json } = useRequestScope();
-  const [busy, setBusy] = useState(false);
+  const [phase, setPhase] = useActionPhase();
+  const [active, setActive] = useState<TrackingKind | "PROOF">();
   const [error, setError] = useState("");
-  const [confirmation, setConfirmation] = useState<{ checkpointId: string; proceed: () => void } | null>(null);
+  // The dialog keeps its wording while it closes, so whether it is open is tracked separately.
+  const [confirmation, setConfirmation] = useState<{ checkpointId: string; question: string; proceed: () => void } | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const latestCheckpoint = checkpoints.at(-1);
   const last = latestCheckpoint?.kind;
-  const pending = confirmation?.checkpointId === latestCheckpoint?.id ? confirmation : null;
+  const pending = confirming && confirmation?.checkpointId === latestCheckpoint?.id ? confirmation : null;
+  const busy = phase === "busy";
   const blocked = busy || pending !== null;
   const gpsCount = checkpoints.filter((checkpoint) => checkpoint.kind === "GPS").length;
-  const { id, load } = shipment;
+  const { load } = shipment;
 
-  function submit(path: `/shipments/${string}`, body: string | FormData) {
-    setBusy(true);
+  /** Shows progress on the button that started the write, and the error if it fails. */
+  function track(action: TrackingKind | "PROOF"): WriteResult {
+    setActive(action);
+    setPhase("busy");
     setError("");
-    json(path, {
-      init: { method: "POST", body },
-      onSuccess: onChange,
+    return {
+      onSuccess: () => setPhase("done"),
       onError: (failure) => {
+        setPhase("idle");
         setError(failure instanceof Error ? failure.message : "Could not record the shipment update.");
-        onChange();
       },
-      onSettled: () => setBusy(false),
-    });
+    };
   }
 
   function record(kind: TrackingKind) {
@@ -45,53 +59,61 @@ export function CarrierTracking({ shipment, checkpoints, onChange }: {
       latitude: coordinate(load.pickupLat, load.deliveryLat, 90),
       longitude: coordinate(load.pickupLng, load.deliveryLng, 180),
     } : {};
-    submit(`/shipments/${id}/checkpoints`, JSON.stringify({
-      clientEventId: crypto.randomUUID(), kind, occurredAt: new Date().toISOString(), ...coordinates,
-    }));
+    onCheckpoint({ clientEventId: crypto.randomUUID(), kind, occurredAt: new Date().toISOString(), ...coordinates }, track(kind));
   }
 
-  function askToConfirm(proceed: () => void) {
-    if (latestCheckpoint && !blocked) setConfirmation({ checkpointId: latestCheckpoint.id, proceed });
+  function askToConfirm(question: string, proceed: () => void) {
+    if (!latestCheckpoint || blocked) return;
+    if (samplePhoto) { proceed(); return; }
+    setConfirmation({ checkpointId: latestCheckpoint.id, question, proceed });
+    setConfirming(true);
   }
 
   function continueUpdate() {
     if (!pending || busy) return;
-    setConfirmation(null);
+    setConfirming(false);
     pending.proceed();
   }
 
-  function upload(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const body = new FormData(event.currentTarget);
-    askToConfirm(() => {
+  function upload(body: FormData) {
+    askToConfirm("Upload this photo and complete the delivery?", () => {
       body.set("clientEventId", crypto.randomUUID());
-      submit(`/shipments/${id}/pod`, body);
+      onProof(body, track("PROOF"));
     });
   }
 
   const inTransit = last === "PICKED_UP" || last === "GPS";
-  if (shipment.status === "DELIVERED") return null;
+  const phaseOf = (action: TrackingKind | "PROOF") => action === active ? phase : "idle";
 
-  return <section className="card" aria-busy={busy}>
-    <h2>Record tracking</h2>
-    {error && <p role="alert">{error}</p>}
-    {busy && <p role="status">Recording shipment update…</p>}
-    {last === "ASSIGNED" && <button disabled={blocked} onClick={() => record("PICKUP_ARRIVAL")}>{checkpointLabels.PICKUP_ARRIVAL}</button>}
-    {last === "PICKUP_ARRIVAL" && <button disabled={blocked} onClick={() => askToConfirm(() => record("PICKED_UP"))}>{checkpointLabels.PICKED_UP}</button>}
-    {inTransit && <div className="actions">
-      <button disabled={blocked || gpsCount >= gpsSteps} onClick={() => record("GPS")}>Simulate GPS</button>{" "}
-      <button className="secondary" disabled={blocked} onClick={() => askToConfirm(() => record("DELIVERY_ARRIVAL"))}>{checkpointLabels.DELIVERY_ARRIVAL}</button>
-    </div>}
-    {last === "DELIVERY_ARRIVAL" && <form className="actions" onSubmit={upload}>
-      <label>Proof of delivery photo <input type="file" name="file" accept="image/jpeg,image/png" capture="environment" disabled={blocked} required /></label>{" "}
-      <button disabled={blocked}>Upload proof of delivery</button>
-    </form>}
-    {pending && <div className="card" role="group" aria-label="Confirm tracking update">
-      <p>This can't be undone. Continue?</p>
-      <div className="actions">
-        <button className="secondary" type="button" onClick={() => setConfirmation(null)} autoFocus>Cancel</button>
-        <button type="button" onClick={continueUpdate}>Continue</button>
-      </div>
-    </div>}
+  return <section aria-label="Record tracking" aria-busy={busy} className="grid gap-3">
+    {error && <Notice>{error}</Notice>}
+    <p role="status" className="sr-only">{busy ? "Recording shipment update…" : ""}</p>
+    <AnimatePresence mode="wait" initial={false}>
+      <motion.div key={inTransit ? "transit" : last} className="grid gap-2.5"
+        initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={swap}>
+        {last === "ASSIGNED" && <ActionButton phase={phaseOf("PICKUP_ARRIVAL")} disabled={busy} onClick={() => record("PICKUP_ARRIVAL")}>
+          {checkpointLabels.PICKUP_ARRIVAL}</ActionButton>}
+        {last === "PICKUP_ARRIVAL" && <ActionButton phase={phaseOf("PICKED_UP")} disabled={busy}
+          onClick={() => askToConfirm("Record this load as picked up?", () => record("PICKED_UP"))}>{checkpointLabels.PICKED_UP}</ActionButton>}
+        {inTransit && <>
+          <ActionButton phase={phaseOf("DELIVERY_ARRIVAL")} disabled={busy}
+            onClick={() => askToConfirm("Record arrival at delivery?", () => record("DELIVERY_ARRIVAL"))}>{checkpointLabels.DELIVERY_ARRIVAL}</ActionButton>
+          {gpsCount < gpsSteps && <ActionButton variant="outline" phase={phaseOf("GPS")} disabled={busy} onClick={() => record("GPS")}>Simulate GPS</ActionButton>}
+        </>}
+        {last === "DELIVERY_ARRIVAL" && <ProofForm samplePhoto={samplePhoto} disabled={busy} phase={phaseOf("PROOF")} onSubmit={upload} />}
+      </motion.div>
+    </AnimatePresence>
+    <AlertDialog open={pending !== null} onOpenChange={(open) => { if (!open) setConfirming(false); }}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{confirmation?.question}</AlertDialogTitle>
+          <AlertDialogDescription>This can't be undone.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction onClick={continueUpdate}>Continue</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   </section>;
 }

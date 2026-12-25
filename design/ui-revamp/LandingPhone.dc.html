@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Main on a phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+body{margin:0;background:#fff}
+a{color:#0B5FFF;text-decoration:none}a:hover{color:#0847C2}
+.btn{transition:transform .15s ease-out,background-color .15s ease-out,box-shadow .15s ease-out}.btn:active{transform:scale(.98)}
+.w:hover{background:#E6EBF2!important}.g:hover{background:rgba(255,255,255,.14)!important}.step:hover{background:#F4F5F7}
+a:focus-visible,button:focus-visible{outline:2px solid #0B5FFF;outline-offset:3px}
+@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes go{from{offset-distance:0%}to{offset-distance:64%}}
+@keyframes wd{from{opacity:0;transform:translateY(.35em);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
+@keyframes beam{from{offset-distance:0%}to{offset-distance:100%}}
+.wd{display:inline-block;animation:wd .6s cubic-bezier(.2,.7,.2,1) backwards}.bm{animation:beam 1.8s cubic-bezier(.5,0,.3,1) infinite}
+.rail,.trk{transition:transform 1.1s cubic-bezier(.3,0,.2,1)}.drag .rail,.drag .trk{transition:none}.trk{cursor:grab;touch-action:none}.drag .trk{cursor:grabbing}.trk:hover .halo{transform:scale(1.35)}.halo{transition:transform .25s ease-out;transform-origin:22px 22px}.ar{transition:transform .25s cubic-bezier(.3,0,.2,1)}.cta:hover .ar{transform:translateX(3px)}.cta:hover{color:#0B0F14}.dt{accent-color:#0B5FFF}.dt:focus-visible{outline:2px solid #0B5FFF;outline-offset:4px}.fre,.bil{transition:width .18s ease-out}.flip{animation:up .28s ease-out}
+@keyframes up{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.r{animation:draw 1.8s cubic-bezier(.3,0,.2,1)}.t{animation:go 2.6s cubic-bezier(.3,0,.2,1)}
+.c1{animation:up .5s ease-out .5s backwards}.c2{animation:up .5s ease-out 1.5s backwards}.c3{animation:up .5s ease-out 2.3s backwards}.p{animation:up .3s ease-out}
+@media(max-width:1000px){.map{position:relative!important;width:100%!important;right:0!important;top:0!important;margin-top:24px}.hero{min-height:0!important;padding-bottom:80px;display:flex;flex-direction:column}.map{order:2}.map text{font-size:34px}.k{left:5%!important;top:86%!important}.shot{height:814px!important;border-radius:16px!important}.shot .sb,.shot dl{display:none!important}.row{padding:40px 0!important}.pp>div{padding:12px 14px!important}.pp svg{width:36px!important}.pp .v{font-size:18px!important}.hc{display:none!important}.hc.k{display:block!important}.lnk{display:none!important}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div style="width: 100%"><dc-import name="Main" hint-size="100%,5996px"></dc-import></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":5996}}'>
+class Component extends DCLogic { renderVals() { return {}; } }
+</script>
+</body>
+</html>

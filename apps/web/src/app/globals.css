@@ -1,120 +1,352 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "./legacy.css" layer(components);
+
+@custom-variant data-open {
+  &:where([data-state="open"]) { @slot; }
+}
+@custom-variant data-closed {
+  &:where([data-state="closed"]) { @slot; }
+}
+/* The landing story pins only with room for it, a pointer to drag with and motion allowed. Touch and reduced motion tap instead. */
+@custom-variant pinned {
+  @media (min-width: 64rem) and (min-height: 40rem) and (pointer: fine) and (prefers-reduced-motion: no-preference) { @slot; }
+}
+
 :root {
-  --background: #f2f5f7;
-  --surface: #fff;
-  --ink: #142735;
-  --muted: #506271;
-  --line: #d9e2e8;
-  --nav: #102634;
-  --accent: #096357;
-  --accent-hover: #06493f;
-  --focus: #198373;
-  --radius: 0.875rem;
-  --space: 1rem;
-  --page-width: 75rem;
-  --font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color-scheme: light;
+
+  /* Surfaces and ink */
+  --canvas: #f4f5f7;
+  --surface: #ffffff;
+  --raised: #fafbfc; /* row hover, upload area */
+  --sunken: #edf0f4; /* neutral pills, quiet panels */
+  --track: #e4e8ee; /* progress track, disabled controls */
+  --ink: #0b0f14;
+  --ink-hover: #252c36;
+  --ink-soft: #465061;
+  --ink-muted: #586273;
+  --line: #e4e7ec;
+  --line-soft: #edf0f3;
+  --line-strong: #cbd2db;
+  --line-control: #8592a3; /* form fields need 3:1 against white */
+  --rail: #e1e6ec;
+  --marker: #9aa7b7;
+  --route-ahead: #7d8fa6;
+
+  /* The one accent: routes, links, focus and active states */
+  --cobalt: #0b5fff;
+  --cobalt-deep: #0847c2;
+  --cobalt-soft: #eaf1ff;
+  --cobalt-bright: #4d8dff;
+
+  /* Status only */
+  --good: #0b6b3a;
+  --good-soft: #e3f5ea;
+  --wait: #7a4a00;
+  --wait-soft: #fff1d6;
+  --bad: #9b1c12;
+  --bad-soft: #fde8e6;
+
+  /* Dark sections */
+  --night: #0b0f14;
+  --night-text: #ffffff;
+  --night-muted: #c6cfdb;
+  --night-soft: #a9b4c2;
+  --night-line: #252c36;
+  --night-lane: #46566f;
+  --night-fill: rgb(255 255 255 / 0.08);
+  --night-fill-hover: rgb(255 255 255 / 0.14);
+  --night-ring: rgb(255 255 255 / 0.18);
+
+  /* Shape and depth */
+  --radius-control: 8px;
+  --radius-card: 14px;
+  --radius-panel: 20px;
+  --elevation-rest: 0 1px 2px rgb(11 15 20 / 0.05), 0 4px 12px rgb(11 15 20 / 0.04);
+  --elevation-hover: 0 1px 2px rgb(11 15 20 / 0.05), 0 8px 20px rgb(11 15 20 / 0.07);
+  --elevation-overlay: 0 1px 2px rgb(11 15 20 / 0.05), 0 8px 20px rgb(11 15 20 / 0.06), 0 24px 48px rgb(11 15 20 / 0.1);
+  --elevation-night: 0 2px 4px rgb(0 0 0 / 0.2), 0 24px 48px rgb(0 0 0 / 0.4);
+
+  --elevation-popover: 0 0 0 1px #d9dee5, 0 8px 20px rgb(11 15 20 / 0.08), 0 24px 48px rgb(11 15 20 / 0.14);
+
+  /* Controls, from Controls.dc.html */
+  --corner-button: 10px;
+  --face-primary: linear-gradient(#1c232c, #0b0f14);
+  --face-primary-hover: linear-gradient(#2c3541, #171c24);
+  --face-secondary: linear-gradient(#ffffff, #f6f7f9);
+  --face-destructive: linear-gradient(#c9362b, #a8231a);
+  --face-destructive-hover: linear-gradient(#d5473c, #b32a20);
+  --face-done: linear-gradient(#17904f, #0b6b3a);
+  --face-light: linear-gradient(#ffffff, #e9edf2);
+  --edge-primary: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 1px 2px rgb(11 15 20 / 0.24), 0 4px 12px rgb(11 15 20 / 0.12);
+  --edge-secondary: 0 0 0 1px #d3d9e1, 0 1px 2px rgb(11 15 20 / 0.07);
+  --edge-secondary-hover: 0 0 0 1px #aeb8c5, 0 2px 6px rgb(11 15 20 / 0.1);
+  --edge-destructive: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 0 0 1px #9b1c12, 0 1px 2px rgb(11 15 20 / 0.2);
+  --edge-done: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 0 0 1px #0b6b3a;
+  --edge-light: inset 0 -1px 0 rgb(11 15 20 / 0.14), 0 8px 24px rgb(0 0 0 / 0.35);
+  --edge-night: inset 0 1px 0 rgb(255 255 255 / 0.14), 0 0 0 1px rgb(255 255 255 / 0.16);
+  --edge-field: 0 0 0 1px #c3cbd6, 0 1px 2px rgb(11 15 20 / 0.05);
+  --edge-field-hover: 0 0 0 1px #aeb8c5, 0 2px 6px rgb(11 15 20 / 0.1);
+  --option: #f1f4f8; /* the option under the pointer or the keyboard */
+  --disabled-ink: #6b7686;
+  --today: #a9b6c6;
+
+  /* Anything that travels along a route: truck, trail, progress */
+  --ease-travel: cubic-bezier(0.3, 0, 0.2, 1);
+
+  /* shadcn semantic names */
+  --background: var(--canvas);
+  --foreground: var(--ink);
+  --card: var(--surface);
+  --card-foreground: var(--ink);
+  --popover: var(--surface);
+  --popover-foreground: var(--ink);
+  --primary: var(--ink);
+  --primary-foreground: var(--surface);
+  --secondary: var(--surface);
+  --secondary-foreground: var(--ink);
+  --muted: var(--sunken);
+  --muted-foreground: var(--ink-muted);
+  --accent: var(--sunken);
+  --accent-foreground: var(--ink);
+  --destructive: var(--bad);
+  --border: var(--line);
+  --input: var(--line-control);
+  --ring: var(--cobalt);
 }
 
-*, *::before, *::after { box-sizing: border-box; }
-body { margin: 0; background: var(--background); color: var(--ink); font: 1rem/1.55 var(--font); }
-main { width: min(100% - 2 * var(--space), var(--page-width)); margin: 0 auto; padding-block: clamp(1.5rem, 5vw, 3.5rem); }
-h1, h2, h3 { line-height: 1.15; overflow-wrap: anywhere; }
-h1 { margin: 0 0 1.25rem; font-size: clamp(1.85rem, 4vw, 2.8rem); letter-spacing: -0.045em; }
-h2 { margin: 0 0 1rem; font-size: 1.35rem; letter-spacing: -0.025em; }
-h3 { margin: 0 0 0.75rem; font-size: 1.05rem; }
-p { margin: 0 0 var(--space); overflow-wrap: anywhere; }
-a { color: var(--accent); text-underline-offset: 0.17em; overflow-wrap: anywhere; }
-a:hover { color: var(--accent-hover); }
-:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+@theme inline {
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 
-button, .button {
-  display: inline-flex;
-  min-height: 2.75rem;
-  align-items: center;
-  justify-content: center;
-  padding: 0.55rem 0.95rem;
-  border: 1px solid transparent;
-  border-radius: 0.5rem;
-  background: var(--accent);
-  color: #fff;
-  font: 650 0.92rem/1.35 var(--font);
-  text-decoration: none;
-  cursor: pointer;
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-sunken: var(--sunken);
+  --color-track: var(--track);
+  --color-ink: var(--ink);
+  --color-ink-hover: var(--ink-hover);
+  --color-ink-soft: var(--ink-soft);
+  --color-ink-muted: var(--ink-muted);
+  --color-line: var(--line);
+  --color-line-soft: var(--line-soft);
+  --color-line-strong: var(--line-strong);
+  --color-line-control: var(--line-control);
+  --color-rail: var(--rail);
+  --color-marker: var(--marker);
+  --color-route-ahead: var(--route-ahead);
+  --color-cobalt: var(--cobalt);
+  --color-cobalt-deep: var(--cobalt-deep);
+  --color-cobalt-soft: var(--cobalt-soft);
+  --color-cobalt-bright: var(--cobalt-bright);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-wait: var(--wait);
+  --color-wait-soft: var(--wait-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --color-night: var(--night);
+  --color-night-text: var(--night-text);
+  --color-night-muted: var(--night-muted);
+  --color-night-soft: var(--night-soft);
+  --color-night-line: var(--night-line);
+  --color-night-lane: var(--night-lane);
+  --color-night-fill: var(--night-fill);
+  --color-night-fill-hover: var(--night-fill-hover);
+  --color-night-ring: var(--night-ring);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-option: var(--option);
+  --color-disabled-ink: var(--disabled-ink);
+  --color-today: var(--today);
+
+  --radius-md: 6px;
+  --radius-button: var(--corner-button);
+  --radius-lg: var(--radius-control);
+  --radius-xl: var(--radius-card);
+  --radius-2xl: var(--radius-panel);
+  --shadow-rest: var(--elevation-rest);
+  --shadow-hover: var(--elevation-hover);
+  --shadow-overlay: var(--elevation-overlay);
+  --shadow-night: var(--elevation-night);
+  --shadow-popover: var(--elevation-popover);
+  --shadow-field: var(--edge-field);
+  --shadow-field-hover: var(--edge-field-hover);
+
+  /* 13 / 14 / 15 / 17 / 22 / 28 / 40 */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.45;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.45;
+  --text-base: 0.9375rem;
+  --text-base--line-height: 1.45;
+  --text-md: 1.0625rem;
+  --text-md--line-height: 1.5;
+  --text-md--letter-spacing: -0.015em;
+  --text-lg: 1.375rem;
+  --text-lg--line-height: 1.3;
+  --text-lg--letter-spacing: -0.02em;
+  --text-xl: 1.75rem;
+  --text-xl--line-height: 1.15;
+  --text-xl--letter-spacing: -0.03em;
+  --text-2xl: 2.5rem;
+  --text-2xl--line-height: 1.1;
+  --text-2xl--letter-spacing: -0.04em;
+
+  --animate-word: word 600ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  @keyframes word {
+    from { opacity: 0; transform: translateY(0.35em); filter: blur(6px); }
+  }
+  --animate-rise: rise 280ms ease-out;
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(12px); }
+  }
+  /* A route drawing itself in. Paths use pathLength={1}. */
+  --animate-draw: draw 700ms cubic-bezier(0.3, 0, 0.2, 1) backwards;
+  @keyframes draw {
+    from { stroke-dashoffset: 1; }
+    to { stroke-dashoffset: 0; }
+  }
 }
-button:hover:enabled, .button:hover { background: var(--accent-hover); color: #fff; }
-.secondary { background: var(--surface); color: var(--accent-hover); border-color: var(--line); }
-button.secondary:hover:enabled, .button.secondary:hover { background: #e5eee9; color: var(--accent-hover); }
-button:disabled { background: #e3e9ed; color: var(--muted); cursor: not-allowed; }
-.actions { display: flex; flex-wrap: wrap; gap: 0.55rem; align-items: center; }
-.actions:empty { display: none; }
-form.actions { align-items: end; }
 
-.card, .table-wrap {
-  min-width: 0;
-  margin-block: 1rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
+@layer base {
+  * { border-color: var(--border); }
+  html { scroll-behavior: auto; -webkit-text-size-adjust: 100%; }
+  body {
+    background: var(--canvas);
+    color: var(--ink);
+    font-family: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+    font-size: 0.9375rem;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  button:not(:disabled), [role="menuitem"], label:has(input[type="radio"]) { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  ::selection { background: var(--cobalt); color: var(--surface); }
 }
-.card { padding: clamp(1rem, 2.8vw, 1.65rem); }
-.card > :last-child { margin-bottom: 0; }
-.table-wrap { overflow: auto; }
-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 0.94rem; }
-th, td { padding: 0.8rem clamp(0.75rem, 2vw, 1.25rem); vertical-align: top; }
-th { background: #eaf0f3; color: #314857; font-size: 0.81rem; }
-td { border-top: 1px solid var(--line); overflow-wrap: anywhere; }
-th[scope="row"] { background: transparent; border-top: 1px solid var(--line); font-size: inherit; }
-tbody tr:hover { background: #f4f8f9; }
-td a { font-weight: 650; }
-.number { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.scroll-table { min-width: 32rem; }
 
-form { margin-block: 1rem; }
-form > :last-child, fieldset > :last-child { margin-bottom: 0; }
-fieldset { min-width: 0; margin: 0 0 1rem; padding: 0; border: 0; }
-legend { margin-bottom: 0.6rem; padding: 0; font-weight: 750; }
-label { display: grid; gap: 0.35rem; min-width: 0; max-width: 31rem; color: var(--ink); font-weight: 600; }
-input, select, textarea {
-  display: block;
+/* Dark sections use a lighter cobalt for focus so it stays visible. */
+@utility on-night {
+  --ring: var(--cobalt-bright);
+  background: var(--night);
+  color: var(--night-text);
+}
+
+/* One left and right edge for every landing section. */
+@utility wrap {
+  margin-inline: auto;
+  max-width: 80rem;
+  padding-inline: clamp(1.25rem, 5vw, 5rem);
+}
+
+/* Button faces. Gradients cannot transition, so only the shadow and the press do. */
+@utility face-primary {
+  background: var(--face-primary); box-shadow: var(--edge-primary); color: var(--surface);
+  &:hover { background: var(--face-primary-hover); }
+}
+@utility face-secondary {
+  background: var(--face-secondary); box-shadow: var(--edge-secondary); color: var(--ink);
+  &:hover, &[aria-expanded="true"] { background: var(--surface); box-shadow: var(--edge-secondary-hover); }
+}
+@utility face-destructive {
+  background: var(--face-destructive); box-shadow: var(--edge-destructive); color: var(--surface);
+  &:hover { background: var(--face-destructive-hover); }
+}
+@utility face-done { background: var(--face-done); box-shadow: var(--edge-done); color: var(--surface); }
+@utility face-light {
+  background: var(--face-light); box-shadow: var(--edge-light); color: var(--ink);
+  &:hover { background: var(--surface); }
+}
+@utility face-night {
+  background: rgb(255 255 255 / 0.07); box-shadow: var(--edge-night); color: var(--night-text);
+  &:hover { background: var(--night-fill-hover); }
+}
+
+/* Every text field, picker button and select trigger. */
+@utility field {
   width: 100%;
   min-width: 0;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.65rem;
-  border: 1px solid #a8b7c2;
-  border-radius: 0.5rem;
+  min-height: 2.875rem;
+  padding-inline: 0.875rem;
+  border-radius: var(--corner-button);
   background: var(--surface);
+  box-shadow: var(--edge-field);
   color: var(--ink);
-  font: inherit;
-  font-weight: 400;
+  font-size: 0.9375rem;
+  text-align: left;
+  &::placeholder { color: var(--ink-muted); }
+  &:is(button):hover { box-shadow: var(--edge-field-hover); }
+  &[aria-invalid="true"] { box-shadow: 0 0 0 1.5px var(--bad); }
+  &:disabled, &[data-disabled] { background: var(--canvas); color: var(--ink-muted); box-shadow: 0 0 0 1px var(--line); }
+  /* 16px stops iOS from zooming into the field. */
+  @media (max-width: 40rem) { font-size: 1rem; }
 }
-input:disabled, select:disabled, textarea:disabled { background: #edf1f3; color: var(--muted); }
-input[type="radio"] { display: inline; width: auto; min-height: auto; margin: 0; accent-color: var(--accent); }
-label:has(input[type="radio"]) { display: flex; align-items: center; }
-textarea { min-height: 5rem; resize: vertical; }
-small, .muted { color: var(--muted); }
-.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space); }
-form[aria-busy="true"] { cursor: progress; }
 
-dl { display: grid; grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr); gap: 0.5rem 1.5rem; margin: 0 0 1rem; }
-dt { color: var(--muted); font-weight: 600; }
-dd { margin: 0; overflow-wrap: anywhere; }
-ul, ol { padding-inline-start: 1.4rem; }
-.card-list { display: grid; gap: 0.75rem; padding: 0; list-style: none; }
-.card-list > li { padding: 1rem; border: 1px solid var(--line); border-radius: 0.6rem; }
-.card-list > li > :last-child { margin-bottom: 0; }
-.context-nav { display: flex; flex-wrap: wrap; gap: 0.45rem 1rem; margin-bottom: 1rem; font-size: 0.92rem; }
-.context-nav a { font-weight: 650; }
-p[role="alert"], p[role="status"], .empty {
-  margin-block: 0.75rem;
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
+@utility panel {
+  border-radius: var(--radius-card);
   background: var(--surface);
-  color: var(--muted);
+  box-shadow: var(--elevation-rest);
 }
-p[role="alert"] { background: #fff1f0; color: #8b261e; border-color: #eabdb8; }
-p[role="status"] { background: #edf4f7; color: #334e60; }
 
-@media (max-width: 35rem) {
-  .form-grid { grid-template-columns: 1fr; gap: 0; }
-  dl { column-gap: 0.75rem; grid-template-columns: minmax(5.75rem, max-content) minmax(0, 1fr); }
+/* Landing headings, from the hero down to a feature row. */
+@utility text-hero { font-size: clamp(2.75rem, 5.6vw, 5rem); line-height: 1; letter-spacing: -0.045em; }
+@utility text-close { font-size: clamp(2.5rem, 5vw, 4.5rem); line-height: 1; letter-spacing: -0.045em; }
+@utility text-claim { font-size: clamp(2.25rem, 4.6vw, 4rem); line-height: 1; letter-spacing: -0.045em; }
+@utility text-section { font-size: clamp(2rem, 3.6vw, 3rem); line-height: 1.06; letter-spacing: -0.035em; }
+@utility text-row { font-size: clamp(1.625rem, 2.6vw, 2.25rem); line-height: 1.1; letter-spacing: -0.035em; }
+
+/* The map dims towards the left, where the headline sits. */
+@utility fade-left {
+  mask-image: linear-gradient(90deg, rgb(0 0 0 / 0.12) 14%, #000 46%);
 }
+
+/* While RoleHome checks the session, outline the shell that is about to appear.
+   The message itself only shows if the check takes a noticeable time. */
+body > main:has(> p[role="status"]:only-child) {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  color: var(--ink-muted);
+  background: linear-gradient(var(--surface), var(--surface)) 0 0 / 100% 3.5rem no-repeat;
+}
+body > main > p[role="status"]:only-child { animation: fade-in 200ms 500ms both; }
+@keyframes fade-in { from { opacity: 0; } }
+@media (min-width: 64rem) {
+  body > main:has(> p[role="status"]:only-child) {
+    padding-left: 15rem;
+    background: linear-gradient(90deg, var(--surface) calc(100% - 1px), var(--line) 0) 0 0 / 15rem 100% no-repeat;
+  }
+}
+
+/* Leaflet draws its own markup, so its few controls are matched to the tokens here.
+   The doubled class outranks leaflet.css, which loads after this file. */
+.leaflet-container.leaflet-container { background: var(--track); font: inherit; }
+.leaflet-container .leaflet-control-attribution { padding: 0.1875rem 0.5rem; background: color-mix(in srgb, var(--surface) 85%, transparent); color: var(--ink-soft); font-size: 0.75rem; line-height: 1.45; }
+.leaflet-container .leaflet-control-attribution a { color: var(--cobalt-deep); }
+.leaflet-container .leaflet-control-attribution svg { display: none !important; }
+.leaflet-container .leaflet-control.leaflet-bar { overflow: hidden; margin: 0 0 1rem 1rem; border: 0; border-radius: var(--radius-control); box-shadow: var(--elevation-hover); }
+.leaflet-container.leaflet-container .leaflet-bar a { width: 2.75rem; height: 2.75rem; border-color: var(--line); color: var(--ink); font: 400 1.25rem/2.75rem var(--font-geist), sans-serif; }
+.leaflet-container.leaflet-container .leaflet-bar a:hover { background: var(--canvas); }
+.leaflet-container.leaflet-container .leaflet-bar a:focus-visible { outline-offset: -2px; }
+.leaflet-container.leaflet-container .leaflet-bar a.leaflet-disabled { background: var(--canvas); color: var(--ink-muted); }
+.leaflet-container .leaflet-tooltip.map-label { padding: 0; border: 0; background: none; box-shadow: none; color: var(--ink); font-size: 0.875rem; font-weight: 600; -webkit-text-stroke: 4px var(--canvas); paint-order: stroke fill; }
+.leaflet-container .leaflet-tooltip.map-label::before { display: none; }

@@ -5,6 +5,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { connectSocket } from "../../lib/socket";
 import { useRequestScope } from "../../lib/use-request-scope";
 import { formatRate } from "../bids/types";
+import { ActionButton, useActionPhase } from "../ui/action-button";
+import { Pager, pageSize } from "../ui/page";
 import { LocalTime, ShortId, StatusBadge, Table } from "../ui/presentation";
 import type { BillingDisplay, BillingRole, Invoice, InvoiceDetail, Payout } from "./types";
 
@@ -31,7 +33,6 @@ function useBillingRefresh(refresh: () => void, event: BillingEvent, invoiceId?:
 function BillingList<T extends { id: string }>({ path, title, event, headers, empty, renderCells }: {
   path: ResourcePath; title: string; event: BillingEvent; headers: string[]; empty: string; renderCells: (row: T) => ReactNode;
 }) {
-  const pageSize = 20;
   const [offset, setOffset] = useState(0);
   const [page, setPage] = useState<{ rows: T[]; hasMore: boolean }>();
   const [error, setError] = useState("");
@@ -56,10 +57,7 @@ function BillingList<T extends { id: string }>({ path, title, event, headers, em
     {page && (page.rows.length ? <Table label={title} headers={headers}>
       {page.rows.map((row) => <tr key={row.id}>{renderCells(row)}</tr>)}
     </Table> : <p className="empty">{empty}</p>)}
-    <div className="actions">
-      {offset > 0 && <button className="secondary" onClick={() => goTo(offset - pageSize)}>Previous page</button>}
-      {page?.hasMore && <button className="secondary" onClick={() => goTo(offset + pageSize)}>Next page</button>}
-    </div>
+    {page && <Pager unit={title.toLowerCase()} offset={offset} count={page.rows.length} hasMore={page.hasMore} onChange={goTo} />}
   </>;
 }
 
@@ -122,7 +120,7 @@ export function ShipperInvoice({ invoiceId, checkout }: { invoiceId: string; che
   const [invoice, setInvoice] = useState<InvoiceDetail>();
   const [error, setError] = useState("");
   const [checkoutError, setCheckoutError] = useState("");
-  const [paying, setPaying] = useState(false);
+  const [phase, setPhase] = useActionPhase();
   const { json } = useRequestScope();
   const { json: write } = useRequestScope();
   const { json: checkReturn } = useRequestScope();
@@ -144,14 +142,14 @@ export function ShipperInvoice({ invoiceId, checkout }: { invoiceId: string; che
   }, [awaitingPayment, checkout, checkReturn, path, refresh]);
 
   function pay() {
-    setPaying(true);
+    setPhase("busy");
     setCheckoutError("");
     write<{ checkoutUrl: string }>(`${path}/checkout`, {
       init: { method: "POST" },
       onSuccess: ({ data }) => window.location.assign(data.checkoutUrl),
       onError: (failure) => {
         setCheckoutError(failure instanceof Error ? failure.message : "Could not start Stripe Checkout.");
-        setPaying(false);
+        setPhase("idle");
         refresh();
       },
     });
@@ -162,7 +160,7 @@ export function ShipperInvoice({ invoiceId, checkout }: { invoiceId: string; che
     <h1>Invoice</h1>
     {error && <p role="alert">{error}</p>}
     {!invoice && !error && <p role="status">Loading invoice…</p>}
-    {invoice && <section className="card" aria-busy={paying}>
+    {invoice && <section className="card" aria-busy={phase === "busy"}>
       <BillingDetailContext record={invoice} />
       <dl>
         <dt>Status</dt><dd><StatusBadge status={invoice.status} live /></dd>
@@ -176,7 +174,7 @@ export function ShipperInvoice({ invoiceId, checkout }: { invoiceId: string; che
       {invoice.status === "ISSUED" && <>
         {checkout === "success" && <p role="status">Waiting for payment confirmation from Stripe.</p>}
         {checkout === "cancelled" && <p role="status">Checkout was cancelled.</p>}
-        <button type="button" disabled={paying} onClick={pay}>{paying ? "Opening Stripe…" : "Pay with Stripe"}</button>
+        <ActionButton phase={phase} busyLabel="Opening Stripe" onClick={pay}>Pay with Stripe</ActionButton>
       </>}
       {checkoutError && invoice.status === "ISSUED" && <p role="alert">{checkoutError}</p>}
     </section>}
