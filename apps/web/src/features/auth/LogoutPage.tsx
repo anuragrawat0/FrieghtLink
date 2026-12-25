@@ -15,7 +15,7 @@ export function LogoutPage() {
   }
 
   return <main className="mx-auto grid min-h-dvh max-w-sm content-center gap-6 px-5">
-    <Link href="/" className="justify-self-start rounded-md" aria-label="FreightLink home"><Brand /></Link>
+    <Link href="/" className="flex justify-self-start rounded-lg" aria-label="FreightLink home"><Brand /></Link>
     <section className="panel p-6">
       <h1 className="text-lg font-semibold">Sign out of FreightLink?</h1>
       <p className="mt-1 text-ink-muted">This ends the session in this tab.</p>

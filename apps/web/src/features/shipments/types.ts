@@ -4,9 +4,11 @@ export type ShipmentRole = "shipper" | "carrier";
 export type Shipment = {
   id: string;
   loadId: string;
+  acceptedBidId: string;
   acceptedRateCents: number;
   status: "ASSIGNED" | "IN_TRANSIT" | "DELIVERED";
   assignedAt: string;
+  deliveryArrivedAt: string | null;
   deliveredAt: string | null;
   currentEtaAt: string | null;
 };
@@ -29,5 +31,5 @@ export type Checkpoint = {
 export const shipmentStatus = { ASSIGNED: "Assigned", IN_TRANSIT: "In transit", DELIVERED: "Delivered" };
 export const checkpointLabels = {
   ASSIGNED: "Assigned", PICKUP_ARRIVAL: "Arrived at pickup", PICKED_UP: "Picked up",
-  GPS: "Position update", DELIVERY_ARRIVAL: "Arrived at delivery", DELIVERED: "Delivered",
+  GPS: "Position", DELIVERY_ARRIVAL: "Arrived at delivery", DELIVERED: "Delivered",
 };

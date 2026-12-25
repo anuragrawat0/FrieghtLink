@@ -2,31 +2,31 @@
    removes the wrapper from the screens it rebuilds. Delete this file after the last one. */
 .legacy {
   h1, h2, h3 { font-weight: 600; overflow-wrap: anywhere; }
-  h1 { margin: 0 0 1.25rem; font-size: 1.75rem; line-height: 2.125rem; letter-spacing: -0.024em; }
-  h2 { margin: 0 0 1rem; font-size: 1.25rem; line-height: 1.625rem; letter-spacing: -0.012em; }
+  h1 { margin: 0 0 1.25rem; font-size: 1.75rem; line-height: 1.15; letter-spacing: -0.03em; }
+  h2 { margin: 0 0 1rem; font-size: 1.0625rem; line-height: 1.5; letter-spacing: -0.015em; }
   h3 { margin: 0 0 0.75rem; font-size: 1rem; }
   p { margin: 0 0 1rem; overflow-wrap: anywhere; }
-  a:not(.button) { color: var(--cobalt); text-underline-offset: 0.2em; overflow-wrap: anywhere; }
+  a:not(.button) { color: var(--cobalt-deep); text-underline-offset: 0.2em; overflow-wrap: anywhere; }
   a:not(.button):hover { text-decoration: underline; }
 
   button, .button {
     display: inline-flex;
-    min-height: 2.25rem;
+    min-height: 3rem;
     align-items: center;
     justify-content: center;
-    padding: 0.4rem 0.875rem;
+    padding: 0.4rem 1.25rem;
     border: 1px solid transparent;
     border-radius: var(--radius-control);
     background: var(--ink);
     color: var(--surface);
     font-weight: 500;
-    transition: scale 140ms var(--ease-out-soft);
+    transition: scale 150ms ease-out;
   }
   button:active:enabled, .button:active { scale: 0.98; }
-  button:hover:enabled, .button:hover { background: var(--ink-soft); }
+  button:hover:enabled, .button:hover { background: var(--ink-hover); }
   .secondary, button.secondary:hover:enabled, .button.secondary:hover { background: var(--surface); color: var(--ink); border-color: var(--line-strong); }
-  button.secondary:hover:enabled, .button.secondary:hover { background: var(--sunken); }
-  button:disabled { background: var(--sunken); color: var(--ink-muted); cursor: not-allowed; }
+  button.secondary:hover:enabled, .button.secondary:hover { background: var(--canvas); }
+  button:disabled { background: var(--track); color: var(--ink-muted); cursor: not-allowed; }
   .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
   .actions:empty { display: none; }
   form.actions { align-items: end; }
@@ -34,7 +34,6 @@
   .card, .table-wrap {
     min-width: 0;
     margin-block: 1rem;
-    border: 1px solid var(--line);
     border-radius: var(--radius-card);
     background: var(--surface);
     box-shadow: var(--elevation-rest);
@@ -43,11 +42,11 @@
   .card > :last-child { margin-bottom: 0; }
   .table-wrap { overflow: auto; }
   table { width: 100%; border-collapse: collapse; text-align: left; }
-  th, td { padding: 0.75rem clamp(0.75rem, 2vw, 1.25rem); vertical-align: top; }
-  th { color: var(--ink-muted); font-size: 0.75rem; font-weight: 500; }
-  td { border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+  th, td { padding: 0.75rem clamp(0.75rem, 2vw, 1.25rem); vertical-align: middle; }
+  th { color: var(--ink-muted); font-size: 0.8125rem; font-weight: 400; }
+  td { border-top: 1px solid var(--line-soft); overflow-wrap: anywhere; }
   th[scope="row"] { border-top: 1px solid var(--line); color: var(--ink); font-size: inherit; }
-  tbody tr:hover { background: var(--canvas); }
+  tbody tr:hover { background: var(--raised); }
   td a { font-weight: 500; }
   .number, time { white-space: nowrap; font-variant-numeric: tabular-nums; }
   .scroll-table { min-width: 32rem; }
@@ -61,7 +60,7 @@
     display: block;
     width: 100%;
     min-width: 0;
-    min-height: 2.5rem;
+    min-height: 3rem;
     padding: 0.45rem 0.7rem;
     border: 1px solid var(--line-control);
     border-radius: var(--radius-control);

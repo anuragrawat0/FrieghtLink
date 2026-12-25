@@ -5,18 +5,17 @@ import "leaflet/dist/leaflet.css";
 import { animate } from "motion/react";
 import { useEffect, useRef } from "react";
 import { cn } from "../../lib/utils";
-import { easeSoft } from "../ui/motion";
+import { travel } from "../ui/motion";
 
-const pickupIcon = L.divIcon({ className: "rounded-full border-[3px] border-ink bg-surface", iconSize: [16, 16] });
-const deliveryIcon = L.divIcon({ className: "border-2 border-surface bg-ink shadow-hover", iconSize: [16, 16] });
+const pickupIcon = L.divIcon({ className: "rounded-full border-[3px] border-surface bg-ink", iconSize: [18, 18] });
+const deliveryIcon = L.divIcon({ className: "rounded-full border-4 border-ink bg-surface", iconSize: [17, 17] });
+const positionIcon = L.divIcon({ className: "rounded-full border-2 border-cobalt bg-surface", iconSize: [10, 10] });
 const truckIcon = L.divIcon({
-  className: "grid! place-items-center rounded-full border-2 border-surface bg-cobalt text-surface shadow-overlay", iconSize: [32, 32],
-  html: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2m10 0H9m10 0h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/>
-    <circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>`,
+  className: "rounded-full border-4 border-surface bg-cobalt shadow-[0_0_0_11px_color-mix(in_srgb,var(--cobalt)_16%,transparent)]", iconSize: [24, 24],
 });
+const still = { interactive: false, lineCap: "round", lineJoin: "round" } as const;
 
-type Layers = { trail: L.Polyline; truck: L.Marker };
+type Layers = { casing: L.Polyline; trail: L.Polyline; ahead: L.Polyline; positions: L.LayerGroup; truck: L.Marker };
 
 function lengths(points: LatLngTuple[]) {
   let total = 0;
@@ -41,7 +40,7 @@ export default function ShipmentMap({ pickup, delivery, trail, arrived, labels, 
 }) {
   const container = useRef<HTMLDivElement>(null);
   const layers = useRef<Layers>(null);
-  const travelled = useRef(0);
+  const travelled = useRef<number>(null);
   const [pickupLat, pickupLng] = pickup;
   const [deliveryLat, deliveryLng] = delivery;
   const { pickup: pickupLabel, delivery: deliveryLabel } = labels;
@@ -57,29 +56,42 @@ export default function ShipmentMap({ pickup, delivery, trail, arrived, labels, 
     const map = L.map(element, {
       zoomControl: false, zoomSnap: 0.25, scrollWheelZoom: false, dragging: !L.Browser.mobile, zoomAnimation: !calm, fadeAnimation: !calm,
     });
-    L.control.zoom({ position: "topright" }).addTo(map);
+    L.control.zoom({ position: "bottomleft" }).addTo(map);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).addTo(map);
     map.on("click focus", () => map.scrollWheelZoom.enable()).on("blur mouseout", () => map.scrollWheelZoom.disable());
 
-    L.polyline([start, end], { className: "stroke-ink/45", weight: 1.5, dashArray: "2 6", interactive: false }).addTo(map);
-    const trailLine = L.polyline([], { className: "stroke-cobalt", weight: 4, interactive: false }).addTo(map);
-    L.marker(start, { icon: pickupIcon, alt: `Pickup, ${pickupLabel}`, keyboard: false }).addTo(map)
-      .bindTooltip(pickupLabel, { permanent: true, direction: "top", offset: [0, -13], className: "map-label" });
-    L.marker(end, { icon: deliveryIcon, alt: `Delivery, ${deliveryLabel}`, keyboard: false }).addTo(map)
-      .bindTooltip(deliveryLabel, { permanent: true, direction: "top", offset: [0, -13], className: "map-label" });
+    const ahead = L.polyline([], { ...still, className: "stroke-route-ahead", weight: 3, dashArray: "1 8" }).addTo(map);
+    const casing = L.polyline([], { ...still, className: "stroke-surface", weight: 8 }).addTo(map);
+    const trailLine = L.polyline([], { ...still, className: "stroke-cobalt", weight: 4.5 }).addTo(map);
+    const positions = L.layerGroup().addTo(map);
+    const label: L.TooltipOptions = { permanent: true, direction: "bottom", offset: [0, 9], className: "map-label" };
+    L.marker(start, { icon: pickupIcon, alt: `Pickup, ${pickupLabel}`, keyboard: false }).addTo(map).bindTooltip(pickupLabel, label);
+    L.marker(end, { icon: deliveryIcon, alt: `Delivery, ${deliveryLabel}`, keyboard: false }).addTo(map).bindTooltip(deliveryLabel, label);
     const truck = L.marker(start, { icon: truckIcon, alt: "Latest position", keyboard: false, zIndexOffset: 1_000 }).addTo(map);
 
+    // The map refits when its width changes, until someone moves it themselves.
+    let fitting = false;
+    let moved = false;
     const fit = () => {
-      const side = Math.min(90, element.clientWidth * 0.16);
-      map.fitBounds([start, end], { paddingTopLeft: [side, 56], paddingBottomRight: [side, 56], maxZoom: 12, animate: false });
+      if (moved) return;
+      const side = Math.min(96, element.clientWidth * 0.15);
+      fitting = true;
+      map.fitBounds([start, end], { paddingTopLeft: [side, 56], paddingBottomRight: [side, 72], maxZoom: 12, animate: false });
+      fitting = false;
     };
     fit();
-    const resize = new ResizeObserver(() => { map.invalidateSize({ animate: false }); fit(); });
+    map.on("zoomstart dragstart", () => { if (!fitting) moved = true; });
+    // A longer timeline only makes the card taller. Then the route stays where it is and more map shows below it.
+    let width = element.clientWidth;
+    const resize = new ResizeObserver(() => {
+      map.invalidateSize({ animate: false, pan: false });
+      if (element.clientWidth !== width) { width = element.clientWidth; fit(); }
+    });
     resize.observe(element);
-    layers.current = { trail: trailLine, truck };
-    travelled.current = 0;
+    layers.current = { casing, trail: trailLine, ahead, positions, truck };
+    travelled.current = null;
     return () => { resize.disconnect(); map.remove(); layers.current = null; };
   }, [pickupLat, pickupLng, deliveryLat, deliveryLng, pickupLabel, deliveryLabel]);
 
@@ -87,18 +99,26 @@ export default function ShipmentMap({ pickup, delivery, trail, arrived, labels, 
     const points: LatLngTuple[] = JSON.parse(path);
     const marks = lengths(points);
     const total = marks.at(-1)!;
+    const { casing, trail: trailLine, ahead, positions, truck } = layers.current!;
+
+    positions.clearLayers();
+    for (const point of points.slice(1, -1)) L.marker(point, { icon: positionIcon, interactive: false, keyboard: false, alt: "" }).addTo(positions);
 
     function draw(distance: number) {
       travelled.current = distance;
       const covered = pathUpTo(points, marks, distance);
-      layers.current?.trail.setLatLngs(covered);
-      layers.current?.truck.setLatLng(covered.at(-1)!);
+      const here = covered.at(-1)!;
+      casing.setLatLngs(covered);
+      trailLine.setLatLngs(covered);
+      truck.setLatLng(here);
+      ahead.setLatLngs([here, [deliveryLat, deliveryLng]]);
     }
-    if (travelled.current >= total || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const from = travelled.current;
+    if (from === null || from >= total || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       draw(total);
       return;
     }
-    const drive = animate(travelled.current, total, { duration: 1.1, ease: easeSoft, onUpdate: draw });
+    const drive = animate(from, total, { ...travel, onUpdate: draw });
     return () => drive.stop();
   }, [path, pickupLat, pickupLng, deliveryLat, deliveryLng, pickupLabel, deliveryLabel]);
 

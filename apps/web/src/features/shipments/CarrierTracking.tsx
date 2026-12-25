@@ -3,19 +3,23 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../components/ui/alert-dialog";
-import { useRequestScope } from "../../lib/use-request-scope";
 import { ActionButton, useActionPhase } from "../ui/action-button";
 import { swap } from "../ui/motion";
 import { Notice } from "../ui/presentation";
 import { ProofForm } from "./ProofForm";
 import { checkpointLabels, type Checkpoint, type ShipmentDetail, type TrackingKind } from "./types";
 
-const gpsSteps = 9;
+export type CheckpointInput = { clientEventId: string; kind: TrackingKind; occurredAt: string; latitude?: number; longitude?: number };
+export type WriteResult = { onSuccess: () => void; onError: (failure: unknown) => void };
 
-export function CarrierTracking({ shipment, checkpoints, onChange }: {
-  shipment: ShipmentDetail; checkpoints: Checkpoint[]; onChange: () => void;
+export function CarrierTracking({ shipment, checkpoints, onCheckpoint, onProof, gpsSteps = 9, samplePhoto }: {
+  shipment: ShipmentDetail; checkpoints: Checkpoint[];
+  onCheckpoint: (checkpoint: CheckpointInput, result: WriteResult) => void;
+  onProof: (form: FormData, result: WriteResult) => void;
+  gpsSteps?: number;
+  /** For the landing page: a photo is already chosen, and nothing is permanent enough to confirm. */
+  samplePhoto?: string;
 }) {
-  const { json } = useRequestScope();
   const [phase, setPhase] = useActionPhase();
   const [active, setActive] = useState<TrackingKind | "PROOF">();
   const [error, setError] = useState("");
@@ -28,21 +32,20 @@ export function CarrierTracking({ shipment, checkpoints, onChange }: {
   const busy = phase === "busy";
   const blocked = busy || pending !== null;
   const gpsCount = checkpoints.filter((checkpoint) => checkpoint.kind === "GPS").length;
-  const { id, load } = shipment;
+  const { load } = shipment;
 
-  function submit(action: TrackingKind | "PROOF", path: `/shipments/${string}`, body: string | FormData) {
+  /** Shows progress on the button that started the write, and the error if it fails. */
+  function track(action: TrackingKind | "PROOF"): WriteResult {
     setActive(action);
     setPhase("busy");
     setError("");
-    json(path, {
-      init: { method: "POST", body },
-      onSuccess: () => { setPhase("done"); onChange(); },
+    return {
+      onSuccess: () => setPhase("done"),
       onError: (failure) => {
         setPhase("idle");
         setError(failure instanceof Error ? failure.message : "Could not record the shipment update.");
-        onChange();
       },
-    });
+    };
   }
 
   function record(kind: TrackingKind) {
@@ -56,13 +59,12 @@ export function CarrierTracking({ shipment, checkpoints, onChange }: {
       latitude: coordinate(load.pickupLat, load.deliveryLat, 90),
       longitude: coordinate(load.pickupLng, load.deliveryLng, 180),
     } : {};
-    submit(kind, `/shipments/${id}/checkpoints`, JSON.stringify({
-      clientEventId: crypto.randomUUID(), kind, occurredAt: new Date().toISOString(), ...coordinates,
-    }));
+    onCheckpoint({ clientEventId: crypto.randomUUID(), kind, occurredAt: new Date().toISOString(), ...coordinates }, track(kind));
   }
 
   function askToConfirm(question: string, proceed: () => void) {
     if (!latestCheckpoint || blocked) return;
+    if (samplePhoto) { proceed(); return; }
     setConfirmation({ checkpointId: latestCheckpoint.id, question, proceed });
     setConfirming(true);
   }
@@ -76,30 +78,29 @@ export function CarrierTracking({ shipment, checkpoints, onChange }: {
   function upload(body: FormData) {
     askToConfirm("Upload this photo and complete the delivery?", () => {
       body.set("clientEventId", crypto.randomUUID());
-      submit("PROOF", `/shipments/${id}/pod`, body);
+      onProof(body, track("PROOF"));
     });
   }
 
   const inTransit = last === "PICKED_UP" || last === "GPS";
   const phaseOf = (action: TrackingKind | "PROOF") => action === active ? phase : "idle";
-  if (shipment.status === "DELIVERED") return null;
 
   return <section aria-label="Record tracking" aria-busy={busy} className="grid gap-3">
     {error && <Notice>{error}</Notice>}
     <p role="status" className="sr-only">{busy ? "Recording shipment update…" : ""}</p>
     <AnimatePresence mode="wait" initial={false}>
-      <motion.div key={inTransit ? "transit" : last} className="grid gap-2"
-        initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={swap}>
-        {last === "ASSIGNED" && <ActionButton size="lg" phase={phaseOf("PICKUP_ARRIVAL")} disabled={blocked} onClick={() => record("PICKUP_ARRIVAL")}>
+      <motion.div key={inTransit ? "transit" : last} className="grid gap-2.5"
+        initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={swap}>
+        {last === "ASSIGNED" && <ActionButton phase={phaseOf("PICKUP_ARRIVAL")} disabled={busy} onClick={() => record("PICKUP_ARRIVAL")}>
           {checkpointLabels.PICKUP_ARRIVAL}</ActionButton>}
-        {last === "PICKUP_ARRIVAL" && <ActionButton size="lg" phase={phaseOf("PICKED_UP")} disabled={blocked}
+        {last === "PICKUP_ARRIVAL" && <ActionButton phase={phaseOf("PICKED_UP")} disabled={busy}
           onClick={() => askToConfirm("Record this load as picked up?", () => record("PICKED_UP"))}>{checkpointLabels.PICKED_UP}</ActionButton>}
         {inTransit && <>
-          <ActionButton size="lg" phase={phaseOf("GPS")} disabled={blocked || gpsCount >= gpsSteps} onClick={() => record("GPS")}>Simulate GPS</ActionButton>
-          <ActionButton size="lg" variant="outline" phase={phaseOf("DELIVERY_ARRIVAL")} disabled={blocked}
+          <ActionButton phase={phaseOf("DELIVERY_ARRIVAL")} disabled={busy}
             onClick={() => askToConfirm("Record arrival at delivery?", () => record("DELIVERY_ARRIVAL"))}>{checkpointLabels.DELIVERY_ARRIVAL}</ActionButton>
+          {gpsCount < gpsSteps && <ActionButton variant="outline" phase={phaseOf("GPS")} disabled={busy} onClick={() => record("GPS")}>Simulate GPS</ActionButton>}
         </>}
-        {last === "DELIVERY_ARRIVAL" && <ProofForm disabled={blocked} phase={phaseOf("PROOF")} onSubmit={upload} />}
+        {last === "DELIVERY_ARRIVAL" && <ProofForm samplePhoto={samplePhoto} disabled={busy} phase={phaseOf("PROOF")} onSubmit={upload} />}
       </motion.div>
     </AnimatePresence>
     <AlertDialog open={pending !== null} onOpenChange={(open) => { if (!open) setConfirming(false); }}>

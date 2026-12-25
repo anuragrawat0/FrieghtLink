@@ -123,10 +123,10 @@ export function AuthPage({ mode, initialRole }: { mode: "register" | "login"; in
   }
 
   const aside = <>
-    <h2 className="text-lg font-medium">{register ? `What happens next for a ${explained.title.toLowerCase()}` : "One shipment, seen from both sides"}</h2>
+    <h2 className="text-lg font-semibold">{register ? `What happens next for a ${explained.title.toLowerCase()}` : "One shipment, seen from both sides"}</h2>
     {register ? <AnimatePresence mode="wait" initial={false}>
       <motion.ol key={explained.value} className="mt-5 max-w-md border-t border-night-line"
-        initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={swap}>
+        initial={{ opacity: 0 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={swap}>
         {explained.steps.map((step) => <li key={step} className="border-b border-night-line py-3 text-night-muted">{step}</li>)}
       </motion.ol>
     </AnimatePresence> : <p className="mt-3 max-w-md text-night-muted">
@@ -138,7 +138,7 @@ export function AuthPage({ mode, initialRole }: { mode: "register" | "login"; in
     <h1 className="text-xl font-semibold">{register ? "Create an account" : "Sign in"}</h1>
     <p className="mt-2 text-ink-muted">
       {register ? "Already have one? " : "New to FreightLink? "}
-      <Link className="font-medium text-cobalt underline-offset-4 hover:underline" href={register ? "/login" : "/register"}>
+      <Link className="font-medium text-cobalt-deep hover:text-cobalt" href={register ? "/login" : "/register"}>
         {register ? "Sign in" : "Create an account"}
       </Link>
     </p>
@@ -148,10 +148,10 @@ export function AuthPage({ mode, initialRole }: { mode: "register" | "login"; in
         <legend className="mb-1.5 font-medium">Account type</legend>
         <div className="grid gap-2 sm:grid-cols-2">
           {roles.map(({ value, title, description }) => <label key={value}
-            className="relative block rounded-lg border border-line-control p-3 outline-offset-2 outline-ring hover:bg-canvas has-checked:border-cobalt has-checked:bg-cobalt-soft has-focus-visible:outline-2">
+            className="relative block rounded-lg border border-line-control p-3.5 outline-offset-2 outline-ring hover:bg-raised has-checked:border-cobalt has-checked:bg-cobalt-soft has-focus-visible:outline-2">
             <input type="radio" name="role" value={value} checked={role === value} className="peer sr-only"
               onChange={() => { setRole(value); setErrors((current) => ({ ...current, role: undefined })); }} />
-            <span aria-hidden="true" className="absolute top-3.5 right-3 size-3.5 rounded-full border border-line-control bg-surface peer-checked:border-[4px] peer-checked:border-cobalt" />
+            <span aria-hidden="true" className="absolute top-4 right-3.5 size-4 rounded-full border border-line-control bg-surface peer-checked:border-[5px] peer-checked:border-cobalt" />
             <span className="block font-medium">{title}</span>
             <span className="block text-sm text-ink-muted">{description}</span>
           </label>)}
@@ -163,7 +163,7 @@ export function AuthPage({ mode, initialRole }: { mode: "register" | "login"; in
       <FormField label="Password" type="password" autoComplete={register ? "new-password" : "current-password"}
         hint={register ? "12 to 128 characters." : undefined} {...checks("password")} />
       {error && <Notice>{error}</Notice>}
-      <ActionButton type="submit" size="lg" phase={phase}>{register ? "Create account" : "Sign in"}</ActionButton>
+      <ActionButton type="submit" phase={phase}>{register ? "Create account" : "Sign in"}</ActionButton>
     </form>
   </AuthLayout></MotionConfig>;
 }
