@@ -7,10 +7,10 @@ import { cn } from "../../lib/utils";
 import { Crossfade, Waiting } from "../ui/crossfade";
 import { DateRangeField, type DayRange } from "../ui/date-range-field";
 import { ListTable, type Column } from "../ui/list-table";
-import { EmptyState, errorMessage, PageHeader, RetryPanel } from "../ui/page";
+import { EmptyState, errorMessage, Loading, PageHeader, RetryPanel } from "../ui/page";
 import { Notice } from "../ui/presentation";
 import { Segmented } from "../ui/segmented";
-import { useKeptQuery } from "../ui/use-kept-query";
+import { useKeptQuery, type Screen } from "../ui/use-kept-query";
 import { LaneTile } from "./LaneTile";
 import { formatCount, formatDollars, formatDuration, readReport, type LaneRow, type Report, type Source } from "./report";
 
@@ -116,11 +116,11 @@ const columns: Column<LaneRow>[] = [
   { header: "Top commodity", className: "w-[19%]", cell: (lane) => lane.commodity ?? "No record" },
 ];
 
-function ReportView({ report }: { report: Report }) {
+function ReportView({ report, still }: { report: Report; still: boolean }) {
   const wide = "sm:col-span-2";
   return <>
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <LaneTile lanes={report.lanes} shipments={report.shipments} className={cn(wide, "xl:row-span-2")} />
+      <LaneTile still={still} lanes={report.lanes} shipments={report.shipments} className={cn(wide, "xl:row-span-2")} />
       <OnTime report={report} />
       <AverageRate report={report} />
       <TransitByLane report={report} className={wide} />
@@ -136,17 +136,18 @@ function ReportView({ report }: { report: Report }) {
 }
 
 function ReportSkeleton() {
-  return <div role="status" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-    <span className="sr-only">Loading analytics…</span>
+  return <Loading label="Loading analytics…" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
     <Skeleton className="h-105 rounded-xl sm:col-span-2 xl:row-span-2" /><Skeleton className="h-43 rounded-xl" /><Skeleton className="h-43 rounded-xl" /><Skeleton className="h-58 rounded-xl sm:col-span-2" />
-  </div>;
+  </Loading>;
 }
 
 type Query = { range: DayRange; source: Source };
-const read = ({ range, source }: Query, signal: AbortSignal) => readReport(queryFor(range, source), signal);
+export const analytics: Screen<Query, Report> = {
+  name: "analytics", first: () => ({ range: lastNinetyDays(), source: "live" }), read: ({ range, source }, signal) => readReport(queryFor(range, source), signal),
+};
 
 export function AnalyticsPage() {
-  const { asked, shown, error, blocked, pending, ask, poll, retry, retrying } = useKeptQuery<Query, Report>(() => ({ range: lastNinetyDays(), source: "live" }), read);
+  const { asked, shown, error, blocked, pending, ask, poll, retry, retrying } = useKeptQuery(analytics, analytics.first);
   useEffect(() => {
     const timer = window.setInterval(poll, refreshMs);
     return () => window.clearInterval(timer);
@@ -164,8 +165,8 @@ export function AnalyticsPage() {
         : !shown ? <ReportSkeleton /> : <>
           {error !== undefined && <Notice className="mb-4" retry={retry}>{errorMessage(error, "Could not update the report.")} These figures are from the last successful update.</Notice>}
           <Waiting on={pending}><Crossfade id={shown.key}>
-            {/* Refreshes update the same elements in place, so the lanes only draw in for a new range or source. */}
-            {shown.value.lanes.length ? <ReportView report={shown.value} />
+            {/* Refreshes update the same elements in place, so the lanes only draw in for a report not seen before. */}
+            {shown.value.lanes.length ? <ReportView report={shown.value} still={shown.kept} />
               : <div className="panel"><EmptyState title="No delivered shipments in this range" className="py-16"
                 action={source === "live" && <Button variant="outline" onClick={() => ask({ ...asked, source: "sample" })}>Show sample data</Button>}>
                 {source === "live" ? "Choose other dates, or look at the seeded demo shipments." : "Choose other dates to see the seeded demo shipments."}

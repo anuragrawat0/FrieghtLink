@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback } from "react";
 import { Button } from "../../components/ui/button";
 import { apiFetch } from "../../lib/api";
+import { know } from "../../lib/kept";
 import { formatRate, type Bid } from "../bids/types";
 import type { Load } from "../loads/types";
 import { RowTitle, type Column } from "../ui/list-table";
@@ -11,8 +11,7 @@ import { EmptyState, PageHeader, pageSize } from "../ui/page";
 import { PagedList } from "../ui/paged-list";
 import { Lane, LocalTime, StatusBadge } from "../ui/presentation";
 import { Segmented } from "../ui/segmented";
-import { useKnown } from "../ui/use-known";
-import { usePagedList, type ListQuery } from "../ui/use-live-refresh";
+import { listScreen, usePagedList } from "../ui/use-live-refresh";
 import { shipmentStatus, type Shipment, type ShipmentRole } from "./types";
 
 type ShipmentRow = { id: string; shipment: Shipment; load: Load; carrier?: string };
@@ -36,21 +35,22 @@ function shipmentColumns(role: ShipmentRole): Column<ShipmentRow>[] {
 }
 const columns = { shipper: shipmentColumns("shipper"), carrier: shipmentColumns("carrier") };
 
+const shipments = (role: ShipmentRole) => listScreen<ShipmentRow, Shipment["status"] | "">("shipments", "", async ({ filter, offset }, signal) => {
+  const { data, meta } = await apiFetch<Shipment[]>(`/shipments?limit=${pageSize}&offset=${offset}${filter ? `&status=${filter}` : ""}`, { signal });
+  const rows = await Promise.all(data.map(async (shipment): Promise<ShipmentRow> => {
+    // The route of an assigned load and the carrier that won it never change, so each is read once.
+    const [load, bid] = await Promise.all([
+      know(`load/${shipment.loadId}`, () => apiFetch<Load>(`/loads/${shipment.loadId}`, { signal })),
+      role === "shipper" ? know(`bid/${shipment.acceptedBidId}`, () => apiFetch<Bid>(`/bids/${shipment.acceptedBidId}`, { signal })) : undefined,
+    ]);
+    return { id: shipment.id, shipment, load, carrier: bid?.carrierDisplayName };
+  }));
+  return { rows, hasMore: meta?.hasMore ?? false };
+});
+export const myShipments = { shipper: shipments("shipper"), carrier: shipments("carrier") };
+
 export function MyShipmentsPage({ role }: { role: ShipmentRole }) {
-  const know = useKnown();
-  const read = useCallback(async ({ filter, offset }: ListQuery<Shipment["status"] | "">, signal: AbortSignal) => {
-    const { data, meta } = await apiFetch<Shipment[]>(`/shipments?limit=${pageSize}&offset=${offset}${filter ? `&status=${filter}` : ""}`, { signal });
-    const rows = await Promise.all(data.map(async (shipment): Promise<ShipmentRow> => {
-      // The route of an assigned load and the carrier that won it never change, so each is read once.
-      const [load, bid] = await Promise.all([
-        know(`load/${shipment.loadId}`, () => apiFetch<Load>(`/loads/${shipment.loadId}`, { signal })),
-        role === "shipper" ? know(`bid/${shipment.acceptedBidId}`, () => apiFetch<Bid>(`/bids/${shipment.acceptedBidId}`, { signal })) : undefined,
-      ]);
-      return { id: shipment.id, shipment, load, carrier: bid?.carrierDisplayName };
-    }));
-    return { rows, hasMore: meta?.hasMore ?? false };
-  }, [know, role]);
-  const list = usePagedList<ShipmentRow, Shipment["status"] | "">("", read, events);
+  const list = usePagedList(myShipments[role], events);
 
   return <>
     <PageHeader title="Shipments" />

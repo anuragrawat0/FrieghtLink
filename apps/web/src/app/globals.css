@@ -44,6 +44,8 @@
   /* Status only */
   --good: #0b6b3a;
   --good-soft: #e3f5ea;
+  --done: #1fa25a; /* timeline events */
+  --done-line: #cdebd9;
   --wait: #7a4a00;
   --wait-soft: #fff1d6;
   --bad: #9b1c12;
@@ -134,6 +136,8 @@
   --color-cobalt-bright: var(--cobalt-bright);
   --color-good: var(--good);
   --color-good-soft: var(--good-soft);
+  --color-done: var(--done);
+  --color-done-line: var(--done-line);
   --color-wait: var(--wait);
   --color-wait-soft: var(--wait-soft);
   --color-bad: var(--bad);
@@ -220,6 +224,11 @@
   @keyframes reword {
     from { opacity: 0; transform: translateY(4px); }
   }
+  /* The ring of the live dot. The only loop in the app. */
+  --animate-pulse-out: pulse-out 1.5s cubic-bezier(0, 0, 0.2, 1) infinite;
+  @keyframes pulse-out {
+    75%, 100% { transform: scale(2.4); opacity: 0; }
+  }
   /* A route drawing itself in. Paths use pathLength={1}. */
   --animate-draw: draw 700ms cubic-bezier(0.3, 0, 0.2, 1) backwards;
   @keyframes draw {
@@ -303,6 +312,9 @@
   box-shadow: var(--elevation-rest);
 }
 
+/* A skeleton. It stays out of sight until the wait is noticeable, so a quick answer never flashes one. */
+@utility late { animation: fade-in 120ms 200ms both; }
+
 /* Landing headings, from the hero down to a feature row. */
 @utility text-hero { font-size: clamp(2.625rem, 5vw, 4.5rem); line-height: 1; letter-spacing: -0.045em; }
 @utility text-close { font-size: clamp(2.5rem, 5vw, 4.5rem); line-height: 1; letter-spacing: -0.045em; }
@@ -335,6 +347,7 @@ body > main > p[role="status"]:only-child { animation: fade-in 200ms 500ms both;
 
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation-duration: 0.01ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  .late { animation-delay: 200ms !important; }
 }
 
 /* Leaflet draws its own markup, so its few controls are matched to the tokens here.

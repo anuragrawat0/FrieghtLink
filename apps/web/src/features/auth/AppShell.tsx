@@ -9,6 +9,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from 
 import { connectSocket } from "../../lib/socket";
 import { useRequestScope } from "../../lib/use-request-scope";
 import { Brand } from "../ui/brand";
+import { screens } from "./screens";
 import { rolePages, type Role, type User } from "./session";
 import { Sidebar } from "./Sidebar";
 import { SignOutDialog } from "./SignOutDialog";
@@ -67,11 +68,15 @@ export function AppShell({ role, user, children }: { role: Role; user?: User; ch
   const [menuOpen, setMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const verification = useVerification(user);
+  const { run } = useRequestScope();
+  /** Starts the first read of a screen while the pointer is still on its way. The screen itself reports any error. */
+  const prepare = useCallback((href: string) => { if (screens[href]) run(screens[href], { onError: () => {} }); }, [run]);
   const { title } = rolePages[role];
   const sidebar = {
     role, pathname,
     account: user && { name: user.displayName, title: `${user.displayName}, ${user.email}`, detail: verification ? `${title}, ${verificationWords[verification]}` : title },
     onSignOut: () => setSigningOut(true),
+    onAim: user && prepare,
   };
 
   return <div className="lg:grid lg:min-h-dvh lg:grid-cols-[15rem_minmax(0,1fr)]">

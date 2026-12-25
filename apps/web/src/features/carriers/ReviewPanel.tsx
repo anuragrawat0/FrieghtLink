@@ -2,40 +2,41 @@
 
 import { Download, FileText } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "../../components/ui/button";
 import { Textarea } from "../../components/ui/input";
 import { Skeleton } from "../../components/ui/skeleton";
-import { apiFetch } from "../../lib/api";
+import { apiFetch, apiFetchBlob } from "../../lib/api";
+import { know } from "../../lib/kept";
 import { useRequestScope } from "../../lib/use-request-scope";
-import { ActionButton, useActionPhase } from "../ui/action-button";
+import { ActionButton, type ActionPhase } from "../ui/action-button";
 import { Crossfade, Waiting } from "../ui/crossfade";
 import { Field } from "../ui/field";
 import { fileSize } from "../ui/file-drop";
-import { errorMessage, RetryPanel } from "../ui/page";
+import { errorMessage, Loading, RetryPanel } from "../ui/page";
 import { LocalTime, Notice } from "../ui/presentation";
-import { useKeptQuery } from "../ui/use-kept-query";
+import { useKeptQuery, type Source } from "../ui/use-kept-query";
 import { certificateKind, certificateName } from "./certificate";
 import type { AdminCarrier, Insurance } from "./types";
 import { VerificationBadge } from "./VerificationBadge";
 
 type Decision = "APPROVED" | "REJECTED";
-const read = async (id: string, signal: AbortSignal) => (await apiFetch<AdminCarrier>(`/admin/carriers/${id}`, { signal })).data;
+const carrierSource: Source<string, AdminCarrier> = { name: "carrier", read: async (id, signal) => (await apiFetch<AdminCarrier>(`/admin/carriers/${id}`, { signal })).data };
+/** A replaced certificate gets a new id, so the file behind one id is read once. */
+const certificateSource: Source<{ carrierId: string; insuranceId: string }, Blob> = { name: "certificate", read: ({ carrierId, insuranceId }, signal) =>
+  know(`file/${insuranceId}`, async () => ({ data: await apiFetchBlob(`/admin/carriers/${carrierId}/insurance`, { signal }) })) };
 
 /** Shows the file itself. Phones have no PDF viewer inside a page, so there it is a download. */
 function Certificate({ carrierId, insurance, name }: { carrierId: string; insurance: Insurance; name: string }) {
+  const { shown, error, blocked, retry } = useKeptQuery(certificateSource, { carrierId, insuranceId: insurance.id });
   const [file, setFile] = useState<{ url: string; type: string }>();
-  const [failed, setFailed] = useState("");
-  const { blob } = useRequestScope();
-  const load = useCallback(() => {
-    setFailed("");
-    blob(`/admin/carriers/${carrierId}/insurance`, {
-      onSuccess: (data) => setFile({ url: URL.createObjectURL(data), type: data.type }),
-      onError: (failure) => setFailed(errorMessage(failure, "Could not load the certificate.")),
-    });
-  }, [blob, carrierId]);
-  useEffect(load, [load]);
-  useEffect(() => () => { if (file) URL.revokeObjectURL(file.url); }, [file]);
+  const content = shown?.value;
+  useEffect(() => {
+    if (!content) return;
+    const url = URL.createObjectURL(content);
+    setFile({ url, type: content.type });
+    return () => URL.revokeObjectURL(url);
+  }, [content]);
 
   const pdf = insurance.mimeType === "application/pdf";
   const box = "h-90 w-full rounded-button bg-sunken";
@@ -47,7 +48,7 @@ function Certificate({ carrierId, insurance, name }: { carrierId: string; insura
         : <Button variant="outline" disabled><Download aria-hidden="true" />Download certificate</Button>}
     </div>
     <div className="mt-4">
-      {failed ? <Notice retry={load}>{failed}</Notice> : !file ? <Skeleton className={box} />
+      {blocked ? <Notice retry={retry}>{errorMessage(error, "Could not load the certificate.")}</Notice> : !file ? <Skeleton className={`${box} late`} />
         : pdf ? <>
           <iframe src={`${file.url}#toolbar=0&navpanes=0`} title={`Insurance certificate of ${name}`} className={`${box} max-lg:hidden`} />
           <div className="grid justify-items-center gap-1.5 rounded-button bg-sunken p-8 text-center text-sm text-ink-muted lg:hidden"><FileText className="size-7 text-cobalt" strokeWidth={1.8} aria-hidden="true" />Download the certificate to read it on this screen.</div>
@@ -65,12 +66,12 @@ function CheckItem({ title, value, children }: { title: string; value: ReactNode
 }
 
 /** Mounted once for each carrier, so a note or a tick never carries over to the next one. */
-function Review({ carrier: { carrierProfile: profile, user }, stale, next, onDecided }: { carrier: AdminCarrier; stale: boolean; next?: { id: string; name: string }; onDecided: () => void }) {
+function Review({ carrier: { carrierProfile: profile, user }, stale, next, onDecided }: { carrier: AdminCarrier; stale: boolean; next?: { id: string; name: string }; onDecided: (done?: () => void) => void }) {
   const [note, setNote] = useState("");
   const [noteError, setNoteError] = useState("");
   const [error, setError] = useState("");
   const [active, setActive] = useState<Decision>();
-  const [phase, setPhase] = useActionPhase();
+  const [phase, setPhase] = useState<ActionPhase>("idle");
   const { json } = useRequestScope();
   const busy = phase === "busy";
   const { id, insurance, safetyRating, verificationStatus: status } = profile;
@@ -87,7 +88,7 @@ function Review({ carrier: { carrierProfile: profile, user }, stale, next, onDec
     setError("");
     json(`/admin/carriers/${id}/review`, {
       init: { method: "POST", body: JSON.stringify({ decision, expectedRevision: profile.verificationRevision, reviewNote: reviewNote || undefined }) },
-      onSuccess: () => { setPhase("done"); onDecided(); },
+      onSuccess: () => onDecided(() => setPhase("idle")),
       onError: (failure) => { setPhase("idle"); setError(errorMessage(failure, "The decision was not saved.")); onDecided(); },
     });
   }
@@ -110,8 +111,8 @@ function Review({ carrier: { carrierProfile: profile, user }, stale, next, onDec
           <Textarea {...control} rows={3} maxLength={500} disabled={busy} value={note} onChange={(event) => { setNote(event.target.value); setNoteError(""); }} />}</Field>
         {error && <Notice className="mt-4">{error}</Notice>}
         <div className="mt-5 flex flex-wrap gap-2.5">
-          <ActionButton phase={active === "APPROVED" ? phase : "idle"} disabled={busy || stale} busyLabel="Approving" doneLabel="Approved" onClick={() => decide("APPROVED")}>Approve carrier</ActionButton>
-          <ActionButton variant="destructive" phase={active === "REJECTED" ? phase : "idle"} disabled={busy || stale} busyLabel="Rejecting" doneLabel="Rejected" onClick={() => decide("REJECTED")}>Reject carrier</ActionButton>
+          <ActionButton phase={active === "APPROVED" ? phase : "idle"} disabled={busy || stale} busyLabel="Approving" onClick={() => decide("APPROVED")}>Approve carrier</ActionButton>
+          <ActionButton variant="destructive" phase={active === "REJECTED" ? phase : "idle"} disabled={busy || stale} busyLabel="Rejecting" onClick={() => decide("REJECTED")}>Reject carrier</ActionButton>
         </div>
       </div> : <div className="flex flex-wrap items-center justify-between gap-4 rounded-button bg-quiet p-5">
         <div className="min-w-0"><p className="font-medium">{status === "APPROVED" ? `${user.displayName} can bid on loads now` : status === "REJECTED" ? "Sent back to the carrier" : "Not submitted yet"}</p>
@@ -123,15 +124,15 @@ function Review({ carrier: { carrierProfile: profile, user }, stale, next, onDec
 }
 
 export function ReviewPanel({ id, next, onDecided }: { id: string; next?: { id: string; name: string }; onDecided: () => void }) {
-  const { shown, error, blocked, pending, ask, refresh, retry, retrying } = useKeptQuery(id, read);
+  const { shown, error, blocked, pending, ask, update, retry, retrying } = useKeptQuery(carrierSource, id);
   useEffect(() => ask(id));
 
   if (blocked) return <RetryPanel title="This carrier did not open" message={errorMessage(error, "Could not load the carrier profile.")} retry={retry} retrying={retrying} />;
-  if (!shown) return <div role="status" className="panel p-8"><span className="sr-only">Loading carrier…</span><Skeleton className="h-7 w-52" /><Skeleton className="mt-2 h-5 w-40" /><Skeleton className="mt-7 h-90" /><Skeleton className="mt-8 h-44" /></div>;
+  if (!shown) return <Loading label="Loading carrier…" className="panel p-8"><Skeleton className="h-7 w-52" /><Skeleton className="mt-2 h-5 w-40" /><Skeleton className="mt-7 h-90" /><Skeleton className="mt-8 h-44" /></Loading>;
   return <>
     {error !== undefined && <Notice className="mb-4" retry={retry}>{errorMessage(error, "Could not update this carrier.")}</Notice>}
     <Waiting on={pending}><Crossfade id={shown.key}>
-      <Review carrier={shown.value} stale={pending} next={next} onDecided={() => { refresh(); onDecided(); }} />
+      <Review carrier={shown.value} stale={pending} next={next} onDecided={(done = () => {}) => { update(done); onDecided(); }} />
     </Crossfade></Waiting>
   </>;
 }

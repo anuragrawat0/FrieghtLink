@@ -2,15 +2,17 @@
 
 import { Download } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useRef, useState } from "react";
+import { useState } from "react";
 import { Button } from "../../components/ui/button";
 import { apiFetch } from "../../lib/api";
+import { know } from "../../lib/kept";
 import { useRequestScope } from "../../lib/use-request-scope";
 import { formatRate, type Bid } from "../bids/types";
 import type { InvoiceDetail } from "../billing/types";
 import type { Load } from "../loads/types";
-import { errorMessage, LoadFailure } from "../ui/page";
+import { errorMessage, RetryPanel } from "../ui/page";
 import { Notice, StatusBadge } from "../ui/presentation";
+import { useKeptQuery, type Source } from "../ui/use-kept-query";
 import { CarrierTracking, type WriteResult } from "./CarrierTracking";
 import { Fact, ShipmentSkeleton, ShipmentView } from "./ShipmentView";
 import { readCheckpoints } from "./read-checkpoints";
@@ -18,6 +20,18 @@ import type { Checkpoint, ShipmentDetail, ShipmentRole } from "./types";
 import { useShipmentRoom } from "./use-shipment-room";
 
 type View = { shipment: ShipmentDetail; checkpoints: Checkpoint[]; invoice: InvoiceDetail | null; carrier: string | null };
+
+const shipmentPage = (role: ShipmentRole): Source<string, View> => ({ name: "shipment", read: async (id, signal) => {
+  const { data: shipment } = await apiFetch<ShipmentDetail>(`/shipments/${id}`, { signal });
+  const [checkpoints, invoice, bid] = await Promise.all([
+    readCheckpoints(id, signal),
+    shipment.invoiceId ? apiFetch<InvoiceDetail>(`/invoices/${shipment.invoiceId}`, { signal }) : null,
+    // The carrier of an accepted bid never changes, so one read is enough.
+    role === "shipper" ? know(`bid/${shipment.acceptedBidId}`, () => apiFetch<Bid>(`/bids/${shipment.acceptedBidId}`, { signal })) : null,
+  ]);
+  return { shipment, checkpoints, invoice: invoice?.data ?? null, carrier: bid?.carrierDisplayName ?? null };
+} });
+const pages = { shipper: shipmentPage("shipper"), carrier: shipmentPage("carrier") };
 
 /** The shipper only watches, so this says what it is waiting for. */
 function waitingFor(last: Checkpoint["kind"] | undefined, { pickupCity, deliveryCity }: Load) {
@@ -31,31 +45,10 @@ function waitingFor(last: Checkpoint["kind"] | undefined, { pickupCity, delivery
 }
 
 export function ShipmentPage({ shipmentId, role }: { shipmentId: string; role: ShipmentRole }) {
-  const [view, setView] = useState<View>();
-  const [error, setError] = useState("");
+  const { shown, error, blocked, refresh, update, retry, retrying } = useKeptQuery(pages[role], shipmentId);
   const [downloadError, setDownloadError] = useState("");
-  const { run } = useRequestScope();
   const { blob } = useRequestScope();
   const { json: write } = useRequestScope();
-  const carrierName = useRef<string>(undefined);
-
-  const refresh = useCallback(() => {
-    run(async (signal) => {
-      const { data: shipment } = await apiFetch<ShipmentDetail>(`/shipments/${shipmentId}`, { signal });
-      const [checkpoints, invoice, bid] = await Promise.all([
-        readCheckpoints(shipmentId, signal),
-        shipment.invoiceId ? apiFetch<InvoiceDetail>(`/invoices/${shipment.invoiceId}`, { signal }) : null,
-        // The carrier of an accepted bid never changes, so one read is enough.
-        role === "shipper" && !carrierName.current ? apiFetch<Bid>(`/bids/${shipment.acceptedBidId}`, { signal }) : null,
-      ]);
-      carrierName.current ??= bid?.data.carrierDisplayName;
-      return { shipment, checkpoints, invoice: invoice?.data ?? null, carrier: carrierName.current ?? null };
-    }, {
-      onSuccess: (next) => { setView(next); setError(""); },
-      onError: (failure) => setError(errorMessage(failure, "Could not load the shipment.")),
-    });
-  }, [run, shipmentId, role]);
-
   useShipmentRoom(shipmentId, refresh);
 
   function downloadProof() {
@@ -76,19 +69,20 @@ export function ShipmentPage({ shipmentId, role }: { shipmentId: string; role: S
   function post(path: `/shipments/${string}`, body: string | FormData, { onSuccess, onError }: WriteResult) {
     write(path, {
       init: { method: "POST", body },
-      onSuccess: () => { onSuccess(); refresh(); },
+      onSuccess: () => update(onSuccess),
       onError: (failure) => { onError(failure); refresh(); },
     });
   }
 
-  if (!view) return error ? <LoadFailure title="This shipment did not open" message={error} retry={() => { setError(""); refresh(); }} /> : <ShipmentSkeleton />;
+  if (blocked) return <RetryPanel page title="This shipment did not open" message={errorMessage(error, "Could not load the shipment.")} retry={retry} retrying={retrying} />;
+  if (!shown) return <ShipmentSkeleton />;
 
-  const { shipment, checkpoints, invoice, carrier } = view;
+  const { shipment, checkpoints, invoice, carrier } = shown.value;
   const { load } = shipment;
   const delivered = shipment.status === "DELIVERED";
 
   return <ShipmentView shipment={shipment} checkpoints={checkpoints} back={{ href: `/${role}/shipments`, label: "All shipments" }}
-    notice={error && <Notice className="mt-5" retry={refresh}>{error}</Notice>}
+    notice={error !== undefined && <Notice className="mt-5" retry={retry}>{errorMessage(error, "Could not update the shipment.")}</Notice>}
     facts={<>
       <Fact label="Load"><Link href={`/${role}/loads/${load.id}`} className="rounded-sm text-cobalt-deep hover:text-cobalt">View load</Link></Fact>
       {carrier && <Fact label="Carrier">{carrier}</Fact>}

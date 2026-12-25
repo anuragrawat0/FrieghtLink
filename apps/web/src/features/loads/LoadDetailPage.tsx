@@ -2,7 +2,8 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
-import { useCallback, useState, type ReactNode } from "react";
+import { toast } from "sonner";
+import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "../../components/ui/button";
 import { Skeleton } from "../../components/ui/skeleton";
 import { apiFetch, ApiError } from "../../lib/api";
@@ -11,12 +12,13 @@ import { cn } from "../../lib/utils";
 import { OfferForm, OfferThread, type OfferAction } from "../bids/OfferThread";
 import { formatRate, isAgreed, type Bid, type BidDetail } from "../bids/types";
 import type { Shipment } from "../shipments/types";
-import { useActionPhase } from "../ui/action-button";
+import type { ActionPhase } from "../ui/action-button";
 import { ConfirmDialog } from "../ui/confirm-dialog";
 import { swap } from "../ui/motion";
-import { EmptyState, errorMessage, LoadFailure, PageHeader, Pager, pageSize } from "../ui/page";
+import { EmptyState, errorMessage, Loading, PageHeader, Pager, pageSize, RetryPanel } from "../ui/page";
 import { Lane, LocalTime, Notice, StatusBadge } from "../ui/presentation";
-import { useLiveRefresh } from "../ui/use-live-refresh";
+import { useKeptQuery, type Source } from "../ui/use-kept-query";
+import { useLiveEvents } from "../ui/use-live-refresh";
 import { LoadEditor, type LoadAction } from "./LoadEditor";
 import { RoutePreview } from "./RoutePreview";
 import type { Load, LoadInput, LoadRole } from "./types";
@@ -46,6 +48,9 @@ async function readView(id: string, role: LoadRole, offset: number, signal: Abor
   };
 }
 
+const loadPage = (role: LoadRole): Source<{ id: string; offset: number }, View> => ({ name: "load", read: ({ id, offset }, signal) => readView(id, role, offset, signal) });
+const pages = { shipper: loadPage("shipper"), carrier: loadPage("carrier") };
+
 /** What a bid needs from the shipper, most pressing first. */
 function standing(bid: BidDetail) {
   if (bid.status === "ACCEPTED") return { rank: 0, note: "Accepted", good: true };
@@ -53,6 +58,8 @@ function standing(bid: BidDetail) {
   if (isAgreed(bid)) return { rank: 1, note: "Agreed to your price", good: true };
   return bid.currentOffer.authorRole === "CARRIER" ? { rank: 2, note: "New offer" } : { rank: 3, note: "Waiting for carrier" };
 }
+
+const mostPressing = (bids: BidDetail[]) => [...bids].sort((a, b) => standing(a).rank - standing(b).rank)[0];
 
 function BidList({ bids, selected, onSelect, title, children }: { bids: BidDetail[]; selected?: string; onSelect: (id: string) => void; title: string; children?: ReactNode }) {
   return <section aria-label="Bids" className="panel min-w-0 flex-[1_1_20rem] p-3">
@@ -88,52 +95,38 @@ function Outcome({ title, children, action }: { title: string; children: ReactNo
 }
 
 function DetailSkeleton() {
-  return <div role="status">
-    <span className="sr-only">Loading load…</span>
+  return <Loading label="Loading load…">
     <Skeleton className="h-5 w-20" /><Skeleton className="mt-2 h-8 w-96 max-w-full" /><Skeleton className="mt-2 h-5 w-72 max-w-full" />
     <div className="mt-6 flex flex-wrap gap-5"><Skeleton className="h-80 flex-[1_1_20rem] rounded-xl" /><Skeleton className="h-120 flex-[2_1_30rem] rounded-xl lg:h-160" /></div>
-  </div>;
+  </Loading>;
 }
 
 export function LoadDetailPage({ role, id }: { role: LoadRole; id: string }) {
-  const [view, setView] = useState<View>();
-  const [page, setPage] = useState(0);
+  const { shown, error, blocked, refresh, update, stop, ask, retry, retrying } = useKeptQuery(pages[role], { id, offset: 0 });
   const [selected, setSelected] = useState<string>();
-  const [readError, setReadError] = useState("");
   const [actionError, setActionError] = useState("");
-  const [phase, setPhase] = useActionPhase();
+  const [phase, setPhase] = useState<ActionPhase>("idle");
   const [active, setActive] = useState<Action>();
   const [cancelling, setCancelling] = useState(false);
-  const { run, cancel: stopReading } = useRequestScope();
   const { json: write } = useRequestScope();
   const shipper = role === "shipper";
 
-  const refresh = useCallback(() => {
-    run((signal) => readView(id, role, page, signal), {
-      onSuccess: (next) => {
-        setView(next);
-        setReadError("");
-        // Start on the bid that needs a decision, then leave the choice to the reader.
-        const first = [...next.bids].sort((a, b) => standing(a).rank - standing(b).rank)[0];
-        setSelected((current) => next.bids.some((bid) => bid.id === current) ? current : first?.id);
-      },
-      onError: (failure) => {
-        if (failure instanceof ApiError && [403, 404].includes(failure.status)) setView(undefined);
-        setReadError(failure instanceof ApiError && failure.code === "CARRIER_NOT_APPROVED"
-          ? "Your carrier profile has to be approved before you can see loads." : errorMessage(failure, "Could not load the details."));
-      },
-    });
-  }, [id, role, page, run]);
-  useLiveRefresh(refresh, events[role], id);
+  useLiveEvents(refresh, events[role], id);
 
+  // Start on the bid that needs a decision, then leave the choice to the reader.
+  const onPage = shown?.value.bids ?? [];
+  const bid = onPage.find((candidate) => candidate.id === selected) ?? mostPressing(onPage);
+  useEffect(() => setSelected(bid?.id), [bid?.id]);
+
+  const toPage = (offset: number) => ask({ id, offset });
   function start(action: Action) {
-    stopReading();
+    stop();
     setActive(action);
     setPhase("busy");
     setActionError("");
   }
   const finish = {
-    onSuccess: () => { setPhase("done"); refresh(); },
+    onSuccess: () => update(() => setPhase("idle")),
     onError: (failure: unknown) => { setPhase("idle"); setActionError(errorMessage(failure, "That did not go through. Try again.")); refresh(); },
   };
   function send(action: Action, path: `/${string}`, body?: object) {
@@ -144,16 +137,18 @@ export function LoadDetailPage({ role, id }: { role: LoadRole; id: string }) {
     const publish = () => write(`/loads/${id}/publish`, { init: { method: "POST" }, ...finish });
     start(action);
     if (action === "publish" && !changed) { publish(); return; }
-    write(`/loads/${id}`, { init: { method: "PATCH", body: JSON.stringify(input) }, ...finish, onSuccess: action === "publish" ? publish : finish.onSuccess });
+    write(`/loads/${id}`, { init: { method: "PATCH", body: JSON.stringify(input) }, ...finish, onSuccess: action === "publish" ? publish : () => update(() => { setPhase("idle"); toast.success("Changes saved"); }) });
   }
 
-  if (!view) return readError ? <LoadFailure title="This load did not open" message={readError} retry={() => { setReadError(""); refresh(); }} /> : <DetailSkeleton />;
+  const readError = error !== undefined && (error instanceof ApiError && error.code === "CARRIER_NOT_APPROVED"
+    ? "Your carrier profile has to be approved before you can see loads." : errorMessage(error, "Could not load the details."));
+  if (blocked && !shown) return <RetryPanel page title="This load did not open" message={readError || ""} retry={retry} retrying={retrying} />;
+  if (!shown) return <DetailSkeleton />;
 
   // The bids, their count and the pager all describe the page on screen, not the one still loading.
-  const { load, bids, offset, hasMore, assignment } = view;
+  const { load, bids, offset, hasMore, assignment } = shown.value;
   const open = load.status === "OPEN";
   const draft = load.status === "DRAFT";
-  const bid = bids.find((candidate) => candidate.id === selected) ?? bids[0];
   const offer = (target: Bid, amountCents: number, action: OfferAction = "offer") =>
     send(action, `/bids/${target.id}/offers`, { amountCents, expectedRevision: target.currentRevision });
   const shipmentLink = assignment && <Button asChild><Link href={`/${role}/shipments/${assignment.shipmentId}`}>View shipment</Link></Button>;
@@ -183,7 +178,7 @@ export function LoadDetailPage({ role, id }: { role: LoadRole; id: string }) {
     </motion.div>
   </AnimatePresence>;
 
-  const errors = [readError && <Notice key="read" retry={refresh}>{readError}</Notice>, actionError && <Notice key="action">{actionError}</Notice>].filter(Boolean);
+  const errors = [readError && <Notice key="read" retry={retry}>{readError}</Notice>, actionError && <Notice key="action">{actionError}</Notice>].filter(Boolean);
   return <>
     <PageHeader back={{ href: `/${role}/loads`, label: shipper ? "All loads" : "Open loads" }} title={<Lane lane={load} />}
       description={<>{load.description.replace(/\.$/, "")}. Ready <LocalTime value={load.pickupReadyAt} />. Deliver by <LocalTime value={load.deliveryBy} />.</>}>
@@ -198,13 +193,13 @@ export function LoadDetailPage({ role, id }: { role: LoadRole; id: string }) {
       {shipper ? bid ? <>
         <BidList bids={bids} selected={bid.id} onSelect={(next) => { setSelected(next); setActionError(""); }}
           title={hasMore ? `${offset + bids.length}+ bids` : offset + bids.length === 1 ? "1 bid" : `${offset + bids.length} bids`}>
-          {(offset > 0 || hasMore) && <Pager unit="bids" offset={offset} count={bids.length} hasMore={hasMore} onChange={setPage} />}
+          {(offset > 0 || hasMore) && <Pager unit="bids" offset={offset} count={bids.length} hasMore={hasMore} onChange={toPage} />}
         </BidList>
         <OffersPanel title={bid.carrierDisplayName} bid={bid} role={role} footer={footer(bid)} />
-      </> : <div className="panel flex-1">{offset > 0 ? <EmptyState title="Nothing on this page" action={<Button variant="outline" onClick={() => setPage(0)}>First page</Button>}>The bids are on an earlier page.</EmptyState>
+      </> : <div className="panel flex-1">{offset > 0 ? <EmptyState title="Nothing on this page" action={<Button variant="outline" onClick={() => toPage(0)}>First page</Button>}>The bids are on an earlier page.</EmptyState>
         : <EmptyState title="No bids yet" className="py-16">{open ? "Approved carriers can see this load now. Their offers appear here as they arrive." : "This load closed before any carrier bid on it."}</EmptyState>}</div>
       : <>
-        <RoutePreview className="flex-[1_1_23.75rem] lg:max-h-160" pickup={[load.pickupCity, load.pickupRegion, load.pickupLat, load.pickupLng]} delivery={[load.deliveryCity, load.deliveryRegion, load.deliveryLat, load.deliveryLng]} />
+        <RoutePreview still={shown.kept} className="flex-[1_1_23.75rem] lg:max-h-160" pickup={[load.pickupCity, load.pickupRegion, load.pickupLat, load.pickupLng]} delivery={[load.deliveryCity, load.deliveryRegion, load.deliveryLat, load.deliveryLng]} />
         {bid ? <OffersPanel title="Your bid" bid={bid} role={role} footer={footer(bid)} />
           : <section aria-label="Your bid" className="panel flex min-w-0 flex-[1.4_1_26rem] flex-col gap-5 self-start p-5 sm:p-7">
             <h2 className="text-[1.25rem] font-medium tracking-[-0.015em]">Your bid</h2>

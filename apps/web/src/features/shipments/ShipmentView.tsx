@@ -7,6 +7,7 @@ import { Skeleton } from "../../components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../components/ui/tooltip";
 import { cn } from "../../lib/utils";
 import { formatRate } from "../bids/types";
+import { Loading } from "../ui/page";
 import { Lane, LocalTime, ShortId, StatusBadge } from "../ui/presentation";
 import { deadlineMargin, journey } from "./journey";
 import { LiveMap } from "./LiveMap";
@@ -116,8 +117,7 @@ export function ShipmentView({ shipment, checkpoints, back, facts, children, not
 }
 
 export function ShipmentSkeleton() {
-  return <div role="status">
-    <span className="sr-only">Loading shipment…</span>
+  return <Loading label="Loading shipment…">
     <Skeleton className="h-5 w-28" /><Skeleton className="mt-2 h-8 w-96 max-w-full" /><Skeleton className="mt-2 h-5 w-56" />
     <div className={columns}>
       <div className={cn("panel flex flex-col overflow-hidden", wide)}>
@@ -126,5 +126,5 @@ export function ShipmentSkeleton() {
       </div>
       <div className={narrow}><Skeleton className="h-60 rounded-xl" /><Skeleton className="min-h-60 flex-1 rounded-xl" /></div>
     </div>
-  </div>;
+  </Loading>;
 }

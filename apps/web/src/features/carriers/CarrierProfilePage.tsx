@@ -3,6 +3,7 @@
 import { Check, FileText } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { toast } from "sonner";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select";
@@ -10,13 +11,13 @@ import { Skeleton } from "../../components/ui/skeleton";
 import { apiFetch, ApiError } from "../../lib/api";
 import { useRequestScope } from "../../lib/use-request-scope";
 import { cn } from "../../lib/utils";
-import { ActionButton, useActionPhase } from "../ui/action-button";
+import { ActionButton, type ActionPhase } from "../ui/action-button";
 import { Crossfade } from "../ui/crossfade";
 import { Field } from "../ui/field";
 import { FileDrop, fileSize } from "../ui/file-drop";
-import { errorMessage, PageHeader, RetryPanel } from "../ui/page";
+import { errorMessage, Loading, PageHeader, RetryPanel } from "../ui/page";
 import { LocalTime, Notice } from "../ui/presentation";
-import { useKeptQuery } from "../ui/use-kept-query";
+import { useKeptQuery, type Screen } from "../ui/use-kept-query";
 import { useLiveEvents } from "../ui/use-live-refresh";
 import { certificateKind, certificateTypes, maxCertificateBytes } from "./certificate";
 import { safetyRatings, type CarrierProfile, type VerificationStatus } from "./types";
@@ -27,7 +28,7 @@ type Action = "save" | "upload" | "submit";
 type Failure = { action: Action; field?: "license" | "rating" | "file"; text: string };
 
 const events = ["carrier:verificationChanged"];
-const read = async (_: "", signal: AbortSignal) => (await apiFetch<CarrierProfile>("/carriers/me", { signal })).data;
+export const ownProfile: Screen<"", CarrierProfile> = { name: "profile", first: () => "", read: async (_, signal) => (await apiFetch<CarrierProfile>("/carriers/me", { signal })).data };
 const ratingName = (rating: SafetyRating) => rating.replaceAll("_", " ");
 
 function Step({ number, title, done, note = done ? "Done" : "To do", current, children }: { number: number; title: string; done: boolean; note?: string; current: boolean; children: ReactNode }) {
@@ -36,7 +37,7 @@ function Step({ number, title, done, note = done ? "Done" : "To do", current, ch
       <span aria-hidden="true" className={cn("grid size-8 shrink-0 place-items-center rounded-full text-sm font-medium transition-colors duration-200",
         done ? "bg-good-soft text-good" : current ? "bg-cobalt text-surface" : "bg-sunken text-ink-muted")}>{done ? <Check className="size-4" strokeWidth={2.6} /> : number}</span>
       <h2 className="flex-1 text-md font-medium">{title}</h2>
-      <span key={note} className="animate-reword text-sm text-ink-muted">{note}</span>
+      <Crossfade id={note} className="text-sm text-ink-muted">{note}</Crossfade>
     </div>
     <div className="mt-4 sm:pl-12">{children}</div>
   </li>;
@@ -73,23 +74,22 @@ function NextStep({ profile, missing }: { profile: CarrierProfile; missing?: str
 }
 
 function ProfileSkeleton() {
-  return <div role="status">
-    <span className="sr-only">Loading profile…</span>
+  return <Loading label="Loading profile…">
     <Skeleton className="h-8 w-28" />
     <div className="mt-6 flex flex-wrap items-start gap-5"><Skeleton className="h-52 flex-[1_1_18rem] rounded-xl lg:order-last" />
       <div className="grid flex-[2_1_30rem] gap-4"><Skeleton className="h-64 rounded-xl" /><Skeleton className="h-60 rounded-xl" /><Skeleton className="h-40 rounded-xl" /></div></div>
-  </div>;
+  </Loading>;
 }
 
 export function CarrierProfilePage() {
-  const { shown, error, blocked, refresh, retry, retrying } = useKeptQuery<"", CarrierProfile>("", read);
+  const { shown, error, blocked, refresh, update, retry, retrying } = useKeptQuery(ownProfile, ownProfile.first);
   useLiveEvents(refresh, events);
   const [license, setLicense] = useState<string>();
   const [rating, setRating] = useState<SafetyRating>();
   const [file, setFile] = useState<File>();
   const [failure, setFailure] = useState<Failure>();
   const [active, setActive] = useState<Action>();
-  const [phase, setPhase] = useActionPhase();
+  const [phase, setPhase] = useState<ActionPhase>("idle");
   const upload = useRef<HTMLFormElement>(null);
   const { json: write } = useRequestScope();
   const send = useCallback((action: Action, path: `/${string}`, init: RequestInit, onDone?: () => void) => {
@@ -98,14 +98,14 @@ export function CarrierProfilePage() {
     setFailure(undefined);
     write(path, {
       init,
-      onSuccess: () => { setPhase("done"); onDone?.(); refresh(); },
+      onSuccess: () => update(() => { setPhase("idle"); onDone?.(); }),
       onError: (problem) => {
         setPhase("idle");
         setFailure({ action, field: problem instanceof ApiError && problem.code === "LICENSE_IN_USE" ? "license" : undefined, text: errorMessage(problem, "Could not update your profile.") });
         refresh();
       },
     });
-  }, [refresh, setPhase, write]);
+  }, [refresh, update, write]);
 
   if (blocked) return <RetryPanel page title="Your profile did not load" message={errorMessage(error, "Could not load your profile.")} retry={retry} retrying={retrying} />;
   if (!shown) return <ProfileSkeleton />;
@@ -127,7 +127,7 @@ export function CarrierProfilePage() {
     event.preventDefault();
     if (!typed.trim()) { setFailure({ action: "save", field: "license", text: "Enter your motor carrier license." }); event.currentTarget.querySelector("input")?.focus(); return; }
     if (!picked) { setFailure({ action: "save", field: "rating", text: "Select a safety rating." }); return; }
-    send("save", "/carriers/me", { method: "PATCH", body: JSON.stringify({ motorCarrierLicense: typed.trim(), safetyRating: picked }) });
+    send("save", "/carriers/me", { method: "PATCH", body: JSON.stringify({ motorCarrierLicense: typed.trim(), safetyRating: picked }) }, () => toast.success("Profile saved"));
   }
 
   function choose(input: HTMLInputElement) {
@@ -164,7 +164,7 @@ export function CarrierProfilePage() {
                 </Select>}</Field>
             </div>
             {problem("save") && <Notice>{problem("save")}</Notice>}
-            <ActionButton type="submit" variant={current === 1 || unsaved ? "default" : "outline"} className="justify-self-start" phase={phaseOf("save")} disabled={busy} busyLabel="Saving" doneLabel="Saved">Save profile</ActionButton>
+            <ActionButton type="submit" variant={current === 1 || unsaved ? "default" : "outline"} className="justify-self-start" phase={phaseOf("save")} disabled={busy} busyLabel="Saving">Save profile</ActionButton>
           </form> : <dl className="flex flex-wrap gap-x-12 gap-y-4">
             <SavedValue label="Motor carrier license">{profile.motorCarrierLicense}</SavedValue>
             <SavedValue label="Safety rating">{profile.safetyRating && ratingName(profile.safetyRating)}</SavedValue>
@@ -178,14 +178,14 @@ export function CarrierProfilePage() {
                 onChange: (event) => choose(event.currentTarget) }} />
             {fileProblem && <p id="file-problem" role="alert" className="text-sm text-bad">{fileProblem}</p>}
             {problem("upload") && <Notice>{problem("upload")}</Notice>}
-            <ActionButton type="submit" variant={current === 2 || file ? "default" : "outline"} className="justify-self-start" phase={phaseOf("upload")} disabled={busy} busyLabel="Uploading" doneLabel="Uploaded">Upload certificate</ActionButton>
+            <ActionButton type="submit" variant={current === 2 || file ? "default" : "outline"} className="justify-self-start" phase={phaseOf("upload")} disabled={busy} busyLabel="Uploading">Upload certificate</ActionButton>
           </form> : <dl><SavedValue label="Insurance certificate">{onFile}</SavedValue></dl>}
         </Step>
         <Step number={3} title="Review" done={status === "APPROVED"} note={status === "PENDING" ? "In review" : undefined} current={current === 3}>
           <p className="max-w-130 text-ink-muted">{status === "PENDING" ? "An admin is checking your certificate, MC number and safety rating. Your details are locked until they decide." : !editable ? "Your details were checked and are locked." : "An admin checks that the certificate is valid and in your name, that your MC number is well formed, and your safety rating."}</p>
           {editable && <div className="mt-5 grid justify-items-start gap-3">
             {problem("submit") && <Notice>{problem("submit")}</Notice>}
-            <ActionButton phase={phaseOf("submit")} disabled={busy || missing !== undefined || unsaved} aria-describedby="submit-note" busyLabel="Submitting" doneLabel="Submitted"
+            <ActionButton phase={phaseOf("submit")} disabled={busy || missing !== undefined || unsaved} aria-describedby="submit-note" busyLabel="Submitting"
               onClick={() => send("submit", "/carriers/me/verification", { method: "POST" })}>Submit for review</ActionButton>
             <p id="submit-note" className="text-sm text-ink-muted">{missing ? `First ${missing}.` : unsaved ? "Save your details first." : "You can't change your profile while it is under review."}</p>
           </div>}

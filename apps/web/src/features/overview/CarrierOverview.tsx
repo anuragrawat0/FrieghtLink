@@ -2,10 +2,8 @@
 
 import { Check, Circle, MapPin, MessageSquareText, Upload } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useState } from "react";
 import { Button } from "../../components/ui/button";
 import { apiFetch } from "../../lib/api";
-import { useRequestScope } from "../../lib/use-request-scope";
 import { cn } from "../../lib/utils";
 import { formatRate, type Bid } from "../bids/types";
 import type { Invoice, Payout } from "../billing/types";
@@ -15,9 +13,10 @@ import type { Load } from "../loads/types";
 import { readCheckpoints } from "../shipments/read-checkpoints";
 import type { Shipment } from "../shipments/types";
 import { ListTable, RowTitle, type Column } from "../ui/list-table";
-import { EmptyState, errorMessage, LoadFailure, PageHeader } from "../ui/page";
+import { EmptyState, errorMessage, PageHeader, RetryPanel } from "../ui/page";
 import { Lane, LocalTime, Notice } from "../ui/presentation";
-import { useLiveRefresh } from "../ui/use-live-refresh";
+import { useKeptQuery, type Screen } from "../ui/use-kept-query";
+import { useLiveEvents } from "../ui/use-live-refresh";
 import { Attention, ListPanel, LiveTile, nextArrival, OverviewSkeleton, readAll, Stat, StatStrip, type AttentionItem, type Rows } from "./parts";
 
 const events = ["carrier:verificationChanged", "bid:updated", "load:assigned", "invoice:updated", "payout:created"];
@@ -97,17 +96,16 @@ function Verification({ profile }: { profile: CarrierProfile }) {
   </div>;
 }
 
-export function CarrierOverview() {
-  const [view, setView] = useState<View>();
-  const [error, setError] = useState("");
-  const { run } = useRequestScope();
-  const refresh = useCallback(() => {
-    run(readView, { onSuccess: (next) => { setView(next); setError(""); }, onError: (failure) => setError(errorMessage(failure, "Could not load the overview.")) });
-  }, [run]);
-  useLiveRefresh(refresh, events);
+export const carrierOverview: Screen<"", View> = { name: "overview", first: () => "", read: (_, signal) => readView(signal) };
 
-  if (!view) return error ? <LoadFailure title="The overview did not load" message={error} retry={() => { setError(""); refresh(); }} /> : <OverviewSkeleton />;
-  const notice = error && <Notice className="mt-5" retry={refresh}>{error}</Notice>;
+export function CarrierOverview() {
+  const { shown, error, blocked, refresh, retry, retrying } = useKeptQuery(carrierOverview, carrierOverview.first);
+  useLiveEvents(refresh, events);
+
+  if (blocked) return <RetryPanel page title="The overview did not load" message={errorMessage(error, "Could not load the overview.")} retry={retry} retrying={retrying} />;
+  if (!shown) return <OverviewSkeleton />;
+  const view = shown.value;
+  const notice = error !== undefined && <Notice className="mt-5" retry={retry}>{errorMessage(error, "Could not update the overview.")}</Notice>;
   if (!view.work) return <><PageHeader title="Overview" />{notice}<Verification profile={view.profile} /></>;
 
   const { bids, transit, assigned, invoices, payouts, items } = view.work;

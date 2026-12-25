@@ -1,3 +1,4 @@
+import { forget } from "../../lib/kept";
 import { setAccessToken } from "../../lib/session";
 import { disconnectSocket } from "../../lib/socket";
 
@@ -15,4 +16,5 @@ export type Auth = { user: User; accessToken: string };
 export function endSession() {
   setAccessToken(null);
   disconnectSocket();
+  forget();
 }

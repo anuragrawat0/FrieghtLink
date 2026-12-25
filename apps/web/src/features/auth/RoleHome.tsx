@@ -1,21 +1,31 @@
 "use client";
 
 import { MotionConfig } from "motion/react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { Toaster } from "../../components/ui/sonner";
 import { ApiError } from "../../lib/api";
-import { getAccessToken } from "../../lib/session";
+import { markStale } from "../../lib/kept";
+import { getAccessToken, onSessionExpired } from "../../lib/session";
 import { connectSocket } from "../../lib/socket";
 import { useRequestScope } from "../../lib/use-request-scope";
 import { Notice } from "../ui/presentation";
 import { AppShell } from "./AppShell";
 import { endSession, rolePages, type Role, type User } from "./session";
 
+/** A click that was already on its way can overtake the redirect, so every page it lands on sends the reader on again. */
+function ToSignIn() {
+  const router = useRouter();
+  const pathname = usePathname();
+  useEffect(() => router.replace("/login"), [pathname, router]);
+  return null;
+}
+
 export function RoleHome({ role, children }: { role: Role; children?: ReactNode }) {
   const router = useRouter();
   const [user, setUser] = useState<User>();
   const [error, setError] = useState("");
+  const [expired, setExpired] = useState(false);
   const { json, cancel } = useRequestScope();
 
   useEffect(() => {
@@ -47,6 +57,8 @@ export function RoleHome({ role, children }: { role: Role; children?: ReactNode 
           setUser(data);
           if (!socket) {
             socket = connectSocket();
+            // These come before the listeners of any screen, so a screen never shows a kept page as current after a change.
+            socket.onAny(markStale).on("connect", markStale);
             socket.on("connect", refreshSession);
             socket.on("connect_error", onConnectError);
             socket.on("disconnect", onDisconnect);
@@ -54,20 +66,21 @@ export function RoleHome({ role, children }: { role: Role; children?: ReactNode 
         },
         onError: (failure) => {
           if (getAccessToken() !== token) return;
-          if (failure instanceof ApiError && failure.status === 401) {
-            setUser(undefined);
-            endSession();
-            router.replace("/login");
-            return;
-          }
           setError(failure instanceof ApiError ? failure.message : "Your session could not be checked. Reload the page to try again.");
         },
       });
     }
 
+    // Any request can be the first to learn that the token has expired.
+    const unwatch = onSessionExpired(() => {
+      setExpired(true);
+      endSession();
+    });
     refreshSession();
     window.addEventListener("focus", refreshSession);
     return () => {
+      unwatch();
+      socket?.offAny(markStale).off("connect", markStale);
       window.removeEventListener("focus", refreshSession);
       socket?.off("connect", refreshSession);
       socket?.off("connect_error", onConnectError);
@@ -76,7 +89,7 @@ export function RoleHome({ role, children }: { role: Role; children?: ReactNode 
     };
   }, [role, router, json, cancel]);
 
-  if (!user && !error) return <main><p role="status">Checking your session…</p></main>;
+  if (expired || (!user && !error)) return <main>{expired && <ToSignIn />}<p role="status">Checking your session…</p></main>;
 
   const allowed = user?.role === role;
   return <MotionConfig reducedMotion="user">

@@ -3,16 +3,17 @@
 import L, { type LatLngTuple } from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { animate } from "motion/react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "../../lib/utils";
+import { LiveDot } from "../ui/live-dot";
 import { travel } from "../ui/motion";
 
-const pickupIcon = L.divIcon({ className: "rounded-full border-[3px] border-surface bg-ink", iconSize: [18, 18] });
-const deliveryIcon = L.divIcon({ className: "rounded-full border-4 border-ink bg-surface", iconSize: [17, 17] });
-const positionIcon = L.divIcon({ className: "rounded-full border-2 border-cobalt bg-surface", iconSize: [10, 10] });
-const truckIcon = L.divIcon({
-  className: "rounded-full border-4 border-surface bg-cobalt shadow-[0_0_0_11px_color-mix(in_srgb,var(--cobalt)_16%,transparent)]", iconSize: [24, 24],
-});
+const pickupIcon = L.divIcon({ className: "rounded-full border-2 border-surface bg-ink", iconSize: [12, 12] });
+const deliveryIcon = L.divIcon({ className: "rounded-full border-[2.5px] border-ink bg-surface", iconSize: [12, 12] });
+const positionIcon = L.divIcon({ className: "rounded-full border-[1.75px] border-cobalt bg-surface", iconSize: [7, 7] });
+// Empty: the live dot is rendered into it. Its 7px and its white edge add up to 12. Leaflet sets `display: block` on icons, hence the `!`.
+const truckIcon = L.divIcon({ className: "grid! place-items-center text-cobalt", iconSize: [12, 12] });
 const still = { interactive: false, lineCap: "round", lineJoin: "round" } as const;
 
 type Layers = { casing: L.Polyline; trail: L.Polyline; ahead: L.Polyline; positions: L.LayerGroup; truck: L.Marker };
@@ -35,12 +36,13 @@ function pathUpTo(points: LatLngTuple[], marks: number[], distance: number): Lat
   return [...points.slice(0, next), [from[0] + (to[0] - from[0]) * share, from[1] + (to[1] - from[1]) * share]];
 }
 
-export default function ShipmentMap({ pickup, delivery, trail, arrived, cities, still: tile = false, className }: {
-  pickup: LatLngTuple; delivery: LatLngTuple; trail: LatLngTuple[]; arrived: boolean; cities: { pickup: string; delivery: string }; still?: boolean; className?: string;
+export default function ShipmentMap({ pickup, delivery, trail, arrived, live, cities, still: tile = false, className }: {
+  pickup: LatLngTuple; delivery: LatLngTuple; trail: LatLngTuple[]; arrived: boolean; live: boolean; cities: { pickup: string; delivery: string }; still?: boolean; className?: string;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const layers = useRef<Layers>(null);
   const travelled = useRef<number>(null);
+  const [truckSpot, setTruckSpot] = useState<HTMLElement>();
   const [pickupLat, pickupLng] = pickup;
   const [deliveryLat, deliveryLng] = delivery;
   const { pickup: pickupCity, delivery: deliveryCity } = cities;
@@ -67,7 +69,7 @@ export default function ShipmentMap({ pickup, delivery, trail, arrived, cities, 
     const casing = L.polyline([], { ...still, className: "stroke-surface", weight: 8 }).addTo(map);
     const trailLine = L.polyline([], { ...still, className: "stroke-cobalt", weight: 4.5 }).addTo(map);
     const positions = L.layerGroup().addTo(map);
-    const label: L.TooltipOptions = { permanent: true, direction: "bottom", offset: [0, 9], className: "map-label" };
+    const label: L.TooltipOptions = { permanent: true, direction: "bottom", offset: [0, 4], className: "map-label" };
     const from = L.marker(start, { icon: pickupIcon, alt: `Pickup, ${pickupCity}`, keyboard: false }).addTo(map);
     const to = L.marker(end, { icon: deliveryIcon, alt: `Delivery, ${deliveryCity}`, keyboard: false }).addTo(map);
     // The map tiles already name the cities.
@@ -85,6 +87,8 @@ export default function ShipmentMap({ pickup, delivery, trail, arrived, cities, 
       fitting = false;
     };
     fit();
+    // Leaflet makes the elements of its markers once the map has a view.
+    setTruckSpot(truck.getElement());
     map.on("zoomstart dragstart", () => { if (!fitting) moved = true; });
     // A longer timeline only makes the card taller. Then the route stays where it is and more map shows below it.
     let width = element.clientWidth;
@@ -125,6 +129,7 @@ export default function ShipmentMap({ pickup, delivery, trail, arrived, cities, 
     return () => drive.stop();
   }, [path, pickupLat, pickupLng, deliveryLat, deliveryLng, pickupCity, deliveryCity, tile]);
 
-  return <div ref={container} role="region" aria-label={`Map of the route from ${pickupCity} to ${deliveryCity}`}
-    className={cn("isolate [&_.leaflet-tile-pane]:brightness-[1.12] [&_.leaflet-tile-pane]:contrast-[0.82] [&_.leaflet-tile-pane]:grayscale", className)} />;
+  return <><div ref={container} role="region" aria-label={`Map of the route from ${pickupCity} to ${deliveryCity}`}
+    className={cn("isolate [&_.leaflet-tile-pane]:brightness-[1.12] [&_.leaflet-tile-pane]:contrast-[0.82] [&_.leaflet-tile-pane]:grayscale", className)} />
+    {truckSpot && createPortal(<LiveDot still={!live} />, truckSpot)}</>;
 }

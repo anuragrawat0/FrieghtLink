@@ -3,8 +3,8 @@ import { lanePath, project, usMap } from "../ui/us-map";
 import { distanceKm, formatDrive, formatKm } from "./distance";
 import type { City } from "./types";
 
-/** The lane on a dark map, with straight-line estimates. Works with neither, one or both cities known. */
-export function RoutePreview({ pickup, delivery, className }: { pickup?: City; delivery?: City; className?: string }) {
+/** The lane on a dark map, with straight-line estimates. Works with neither, one or both cities known. `still` shows the line without drawing it in. */
+export function RoutePreview({ pickup, delivery, still, className }: { pickup?: City; delivery?: City; still?: boolean; className?: string }) {
   const [from, to] = [pickup, delivery].map((city) => city && project(city[2], city[3]));
   const same = Boolean(pickup && delivery && pickup[2] === delivery[2] && pickup[3] === delivery[3]);
   const both = pickup && delivery && from && to && !same ? { from, to, km: distanceKm([pickup[2], pickup[3]], [delivery[2], delivery[3]]) } : undefined;
@@ -21,7 +21,7 @@ export function RoutePreview({ pickup, delivery, className }: { pickup?: City; d
       <svg viewBox={box.map((value) => value.toFixed(0)).join(" ")} role="img" fill="none"
         aria-label={both ? `Route from ${title}` : "Map of the United States"} className="absolute inset-0 size-full">
         <image href={usMap.src} width={usMap.width} height={usMap.height} />
-        {line && <path key={line} d={line} pathLength={1} strokeDasharray="1" strokeWidth={4 * zoom} strokeLinecap="round" className="stroke-cobalt-bright motion-safe:animate-draw" />}
+        {line && <path key={line} d={line} pathLength={1} strokeDasharray="1" strokeWidth={4 * zoom} strokeLinecap="round" className={cn("stroke-cobalt-bright", !still && "motion-safe:animate-draw")} />}
         {from && <circle cx={from.x} cy={from.y} r={8 * zoom} strokeWidth={3 * zoom} className="fill-cobalt stroke-surface" />}
         {to && !same && <circle cx={to.x} cy={to.y} r={8 * zoom} strokeWidth={4 * zoom} className="fill-night stroke-surface" />}
       </svg>

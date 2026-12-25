@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Skeleton } from "../../components/ui/skeleton";
 import { cn } from "../../lib/utils";
 import { formatRate } from "../bids/types";
-import { BackLink } from "../ui/page";
+import { BackLink, Loading } from "../ui/page";
 import { Lane, ShortId } from "../ui/presentation";
 import type { BillingDisplay, DetentionCharge, InvoiceDetail } from "./types";
 
@@ -122,10 +122,9 @@ export function DocumentLayout({ back, document, children }: { back: { href: str
 }
 
 export function DocumentSkeleton() {
-  return <div role="status">
-    <span className="sr-only">Loading…</span>
+  return <Loading label="Loading…">
     <Skeleton className="h-5 w-24" />
     <div className="mt-4 flex flex-wrap items-start gap-5"><Skeleton className="h-130 flex-[2_1_32.5rem] rounded-xl" />
       <div className="grid flex-[1_1_20rem] gap-5"><Skeleton className="h-44 rounded-xl" /><Skeleton className="h-72 rounded-xl" /></div></div>
-  </div>;
+  </Loading>;
 }

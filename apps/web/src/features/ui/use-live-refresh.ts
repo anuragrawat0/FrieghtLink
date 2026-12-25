@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { connectSocket } from "../../lib/socket";
-import { useKeptQuery } from "./use-kept-query";
+import { useKeptQuery, type Screen } from "./use-kept-query";
 
 /** Runs on reconnect and on every named event. `events` must keep its identity between renders. */
 export function useLiveEvents(onChange: () => void, events: readonly string[], loadId?: string) {
@@ -18,18 +18,18 @@ export function useLiveEvents(onChange: () => void, events: readonly string[], l
   }, [events, loadId, onChange]);
 }
 
-/** Reads once, then again whenever something changed. */
-export function useLiveRefresh(refresh: () => void, events: readonly string[], loadId?: string) {
-  useLiveEvents(refresh, events, loadId);
-  useEffect(refresh, [refresh]);
-}
-
 export type ListQuery<F extends string> = { filter: F; offset: number };
 export type Page<T> = { rows: T[]; hasMore: boolean };
+export type ListScreen<T, F extends string> = Screen<ListQuery<F>, Page<T>>;
+
+/** A list that opens on the first page of `filter`. */
+export function listScreen<T, F extends string>(name: string, filter: F, read: ListScreen<T, F>["read"]): ListScreen<T, F> {
+  return { name, read, first: () => ({ filter, offset: 0 }) };
+}
 
 /** One page of a list, for one filter, that keeps itself current. */
-export function usePagedList<T, F extends string>(filter: F, read: (query: ListQuery<F>, signal: AbortSignal) => Promise<Page<T>>, events: readonly string[]) {
-  const query = useKeptQuery<ListQuery<F>, Page<T>>({ filter, offset: 0 }, read);
+export function usePagedList<T, F extends string>(screen: ListScreen<T, F>, events: readonly string[]) {
+  const query = useKeptQuery(screen, screen.first);
   const { asked, shown, ask, refresh } = query;
   useLiveEvents(refresh, events);
   return {

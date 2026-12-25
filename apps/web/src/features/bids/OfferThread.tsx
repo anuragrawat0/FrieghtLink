@@ -1,6 +1,6 @@
 "use client";
 
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Input } from "../../components/ui/input";
 import { cn } from "../../lib/utils";
@@ -10,10 +10,17 @@ import { swap } from "../ui/motion";
 import { LocalTime } from "../ui/presentation";
 import { formatRate, isAgreed, parseAmount, type BidDetail, type BidRole } from "./types";
 
-/** Every offer on one bid. The reader's own offers sit on the right. */
+/** Offers only come from the API, so one that is on screen is saved. That is all this says: nobody records whether it was read. */
+function DeliveredTick() {
+  return <motion.svg viewBox="0 0 20 20" className="size-4 shrink-0" fill="none" role="img" aria-label="Delivered" initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.15, ease: "easeOut" }}>
+    <circle cx="10" cy="10" r="10" className="fill-cobalt" /><path d="M6 10.3l2.7 2.7L14 7.5" className="stroke-surface" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+  </motion.svg>;
+}
+
+/** Every offer on one bid. The reader's own offers sit on the right. Only an offer that arrives while the thread is open fades in. */
 export function OfferThread({ bid, role }: { bid: BidDetail; role: BidRole }) {
   const agreed = isAgreed(bid);
-  return <ol aria-label="Offers so far" className="flex flex-1 flex-col justify-end gap-3.5 bg-raised p-5 sm:p-7">
+  return <ol aria-label="Offers so far" className="flex flex-1 flex-col justify-end gap-3.5 bg-raised p-5 sm:p-7"><AnimatePresence initial={false}>
     {bid.offers.map(({ revision, authorRole, amountCents, createdAt }, index) => {
       const own = authorRole === (role === "shipper" ? "SHIPPER" : "CARRIER");
       const last = index === bid.offers.length - 1;
@@ -25,10 +32,10 @@ export function OfferThread({ bid, role }: { bid: BidDetail; role: BidRole }) {
         <div className={cn("flex justify-between gap-3 text-xs", own ? "text-night-muted" : waiting ? "text-cobalt-deep" : "text-ink-muted")}>
           <span>{last && agreed ? own ? "You agreed" : "Carrier agreed" : own ? "You" : other}</span><LocalTime short value={createdAt} />
         </div>
-        <div className="mt-0.5 text-xl leading-[1.2] font-semibold tracking-[-0.035em]">{formatRate(amountCents)}</div>
+        <div className="mt-0.5 flex items-center justify-between gap-3 text-xl leading-[1.2] font-semibold tracking-[-0.035em]">{formatRate(amountCents)}{own && <DeliveredTick />}</div>
       </motion.li>;
     })}
-  </ol>;
+  </AnimatePresence></ol>;
 }
 
 export type OfferAction = "accept" | "offer";
@@ -53,7 +60,7 @@ export function OfferForm({ accept, label, submitLabel, phase, active, onAccept,
 
   return <form noValidate onSubmit={submit} aria-busy={busy}>
     <div className="flex flex-wrap items-end gap-3">
-      {accept && <ActionButton className="min-h-11.5 flex-[1.4_1_13rem]" phase={active === "accept" ? phase : "idle"} disabled={busy} busyLabel="Sending" doneLabel="Sent" onClick={onAccept}>{accept}</ActionButton>}
+      {accept && <ActionButton className="min-h-11.5 flex-[1.4_1_13rem]" phase={active === "accept" ? phase : "idle"} disabled={busy} busyLabel="Sending" onClick={onAccept}>{accept}</ActionButton>}
       <Field label={label} className="flex-[1_1_8.5rem]">
         {(control) => <div className="relative">
           <span aria-hidden="true" className="pointer-events-none absolute top-3 left-3.5 text-ink-muted">$</span>
@@ -61,7 +68,7 @@ export function OfferForm({ accept, label, submitLabel, phase, active, onAccept,
             onChange={(event) => { setText(event.target.value); if (invalid) setInvalid(parseAmount(event.target.value) === undefined); }} />
         </div>}
       </Field>
-      <ActionButton type="submit" variant={accept ? "outline" : "default"} className="min-h-11.5 flex-[1_1_9.5rem]" phase={active === "offer" ? phase : "idle"} disabled={busy} busyLabel="Sending" doneLabel="Sent">{submitLabel}</ActionButton>
+      <ActionButton type="submit" variant={accept ? "outline" : "default"} className="min-h-11.5 flex-[1_1_9.5rem]" phase={active === "offer" ? phase : "idle"} disabled={busy} busyLabel="Sending">{submitLabel}</ActionButton>
     </div>
     {invalid && <p id="offer-error" className="mt-2.5 text-sm text-bad">Enter an amount from $0.50 to $900,000.00.</p>}
     {note && <p className="mt-2.5 text-sm text-ink-muted">{note}</p>}

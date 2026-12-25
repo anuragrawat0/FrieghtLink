@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { connectSocket } from "../../lib/socket";
 
-/** Joins one shipment's room. Reads once now and on every join, then calls `onUpdate` for each change. Both callbacks must keep their identity. */
+/** Joins one shipment's room. Reads on every join, then calls `onUpdate` for each change. Both callbacks must keep their identity. */
 export function useShipmentRoom(shipmentId: string, refresh: () => void, onUpdate: () => void = refresh) {
   useEffect(() => {
     const socket = connectSocket();
@@ -23,7 +23,6 @@ export function useShipmentRoom(shipmentId: string, refresh: () => void, onUpdat
 
     socket.on("connect", subscribe).on("disconnect", onDisconnect).on("shipment:updated", onEvent).on("invoice:updated", onEvent);
     if (socket.connected) subscribe();
-    refresh();
 
     return () => {
       active = false;

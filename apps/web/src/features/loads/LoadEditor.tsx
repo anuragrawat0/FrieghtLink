@@ -92,8 +92,8 @@ export function LoadEditor({ load, active, phase, onSubmit, notice, actions }: {
       <p className="text-sm text-ink-muted">Times are in your local time zone. Publishing locks the route and schedule.</p>
       <div className="mt-auto flex flex-wrap justify-end gap-2.5 border-t border-line-soft pt-6">
         {actions}
-        <ActionButton type="submit" value="save" variant="outline" phase={phaseOf("save")} disabled={busy} busyLabel="Saving" doneLabel="Saved">{load ? "Save changes" : "Create draft"}</ActionButton>
-        <ActionButton type="submit" value="publish" phase={phaseOf("publish")} disabled={busy} busyLabel="Publishing" doneLabel="Published">{load ? "Publish load" : "Create and publish"}</ActionButton>
+        <ActionButton type="submit" value="save" variant="outline" phase={phaseOf("save")} disabled={busy} busyLabel="Saving">{load ? "Save changes" : "Create draft"}</ActionButton>
+        <ActionButton type="submit" value="publish" phase={phaseOf("publish")} disabled={busy} busyLabel="Publishing">{load ? "Publish load" : "Create and publish"}</ActionButton>
       </div>
     </form>
     <RoutePreview pickup={draft.pickup} delivery={draft.delivery} className="flex-[1_1_23.75rem] lg:min-h-140" />

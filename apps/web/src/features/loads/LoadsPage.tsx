@@ -2,7 +2,6 @@
 
 import { Plus } from "lucide-react";
 import Link from "next/link";
-import { useCallback } from "react";
 import { Button } from "../../components/ui/button";
 import { apiFetch, ApiError } from "../../lib/api";
 import type { CarrierProfile } from "../carriers/types";
@@ -11,7 +10,7 @@ import { EmptyState, PageHeader, pageSize } from "../ui/page";
 import { PagedList } from "../ui/paged-list";
 import { Lane, LocalTime, StatusBadge } from "../ui/presentation";
 import { Segmented } from "../ui/segmented";
-import { usePagedList, type ListQuery } from "../ui/use-live-refresh";
+import { listScreen, usePagedList } from "../ui/use-live-refresh";
 import { distanceKm, formatKm } from "./distance";
 import type { Load, LoadRole, LoadStatus } from "./types";
 
@@ -56,25 +55,28 @@ export function CreateLoadButton() {
   return <Button asChild><Link href="/shipper/loads/new"><Plus strokeWidth={2.2} aria-hidden="true" />Create a load</Link></Button>;
 }
 
+// A carrier only ever sees open loads.
+const allOf = { shipper: "", carrier: "OPEN" } as const;
+const loads = (role: LoadRole) => listScreen<Load, LoadStatus | "">("loads", allOf[role], async ({ filter, offset }, signal) => {
+  if (role === "carrier") {
+    const { data: profile } = await apiFetch<CarrierProfile>("/carriers/me", { signal });
+    // The API refuses an unapproved carrier, so there is no point in asking.
+    if (profile.verificationStatus !== "APPROVED") throw new ApiError(403, "CARRIER_NOT_APPROVED", "Carrier approval is required.");
+  }
+  const { data, meta } = await apiFetch<Load[]>(`/loads?limit=${pageSize}&offset=${offset}${filter ? `&status=${filter}` : ""}`, { signal });
+  return { rows: data, hasMore: meta?.hasMore ?? false };
+});
+export const loadLists = { shipper: loads("shipper"), carrier: loads("carrier") };
+
 export function LoadsPage({ role }: { role: LoadRole }) {
   const shipper = role === "shipper";
-  const read = useCallback(async ({ filter, offset }: ListQuery<LoadStatus | "">, signal: AbortSignal) => {
-    if (role === "carrier") {
-      const { data: profile } = await apiFetch<CarrierProfile>("/carriers/me", { signal });
-      // The API refuses an unapproved carrier, so there is no point in asking.
-      if (profile.verificationStatus !== "APPROVED") throw new ApiError(403, "CARRIER_NOT_APPROVED", "Carrier approval is required.");
-    }
-    const { data, meta } = await apiFetch<Load[]>(`/loads?limit=${pageSize}&offset=${offset}${filter ? `&status=${filter}` : ""}`, { signal });
-    return { rows: data, hasMore: meta?.hasMore ?? false };
-  }, [role]);
-  const all = shipper ? "" : "OPEN";
-  const list = usePagedList<Load, LoadStatus | "">(all, read, events[role]);
+  const list = usePagedList(loadLists[role], events[role]);
 
   return <>
     <PageHeader title={shipper ? "Loads" : "Open loads"} description={shipper ? undefined : "Newest first. Open one to see the route and place your bid."}>{shipper && <CreateLoadButton />}</PageHeader>
     {shipper && <Segmented label="Status" className="mt-6" options={filters} value={list.asked.filter} onChange={list.select} />}
     <div className={shipper ? "mt-4" : "mt-6"}>
-      <PagedList list={list} label="Loads" unit="loads" all={all} columns={columns[role]} opens
+      <PagedList list={list} label="Loads" unit="loads" all={allOf[role]} columns={columns[role]} opens
         onError={(error) => error instanceof ApiError && error.code === "CARRIER_NOT_APPROVED" && <div className="panel">
           <EmptyState title="Loads open up once you are approved" action={<Button asChild><Link href="/carrier/overview">See your verification</Link></Button>}>
             An admin reviews your profile and insurance certificate first. After that, every open load is listed here.

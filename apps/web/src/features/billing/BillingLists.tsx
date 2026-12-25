@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback } from "react";
 import { Button } from "../../components/ui/button";
 import { apiFetch } from "../../lib/api";
 import { formatRate } from "../bids/types";
@@ -10,7 +9,7 @@ import { EmptyState, PageHeader, pageSize } from "../ui/page";
 import { PagedList } from "../ui/paged-list";
 import { Lane, LocalTime, ShortId, StatusBadge } from "../ui/presentation";
 import { Segmented } from "../ui/segmented";
-import { usePagedList, type ListQuery } from "../ui/use-live-refresh";
+import { listScreen, usePagedList } from "../ui/use-live-refresh";
 import type { BillingDisplay, BillingRole, Invoice, InvoiceStatus, Payout } from "./types";
 
 const invoiceEvents = ["invoice:updated"];
@@ -63,12 +62,13 @@ function NextAction({ href, children }: { href: string; children: string }) {
   return <Button asChild variant="outline"><Link href={href}>{children}</Link></Button>;
 }
 
+export const invoices = listScreen<Invoice, InvoiceStatus | "">("invoices", "", async ({ filter, offset }, signal) => {
+  const { data, meta } = await apiFetch<Invoice[]>(`/invoices?limit=${pageSize}&offset=${offset}${filter ? `&status=${filter}` : ""}`, { signal });
+  return { rows: data, hasMore: meta?.hasMore ?? false };
+});
+
 export function InvoicesPage({ role }: { role: BillingRole }) {
-  const read = useCallback(async ({ filter, offset }: ListQuery<InvoiceStatus | "">, signal: AbortSignal) => {
-    const { data, meta } = await apiFetch<Invoice[]>(`/invoices?limit=${pageSize}&offset=${offset}${filter ? `&status=${filter}` : ""}`, { signal });
-    return { rows: data, hasMore: meta?.hasMore ?? false };
-  }, []);
-  const list = usePagedList<Invoice, InvoiceStatus | "">("", read, invoiceEvents);
+  const list = usePagedList(invoices, invoiceEvents);
   const [text, href, action] = noInvoices[role];
 
   return <>
@@ -81,12 +81,13 @@ export function InvoicesPage({ role }: { role: BillingRole }) {
   </>;
 }
 
+export const payouts = listScreen<Payout, "">("payouts", "", async ({ offset }, signal) => {
+  const { data, meta } = await apiFetch<Payout[]>(`/payout-statements?limit=${pageSize}&offset=${offset}`, { signal });
+  return { rows: data, hasMore: meta?.hasMore ?? false };
+});
+
 export function PayoutsPage({ role }: { role: "carrier" | "admin" }) {
-  const read = useCallback(async ({ offset }: ListQuery<"">, signal: AbortSignal) => {
-    const { data, meta } = await apiFetch<Payout[]>(`/payout-statements?limit=${pageSize}&offset=${offset}`, { signal });
-    return { rows: data, hasMore: meta?.hasMore ?? false };
-  }, []);
-  const list = usePagedList<Payout, "">("", read, payoutEvents);
+  const list = usePagedList(payouts, payoutEvents);
 
   return <>
     <PageHeader title="Payouts" description="One statement for every paid invoice. They are records, not bank transfers." />

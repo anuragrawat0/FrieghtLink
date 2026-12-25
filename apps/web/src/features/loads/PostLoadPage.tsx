@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useRequestScope } from "../../lib/use-request-scope";
-import { useActionPhase } from "../ui/action-button";
+import type { ActionPhase } from "../ui/action-button";
 import { errorMessage, PageHeader } from "../ui/page";
 import { Notice } from "../ui/presentation";
 import { LoadEditor, type LoadAction } from "./LoadEditor";
@@ -12,17 +12,15 @@ import type { Load, LoadInput } from "./types";
 
 export function PostLoadPage() {
   const router = useRouter();
-  const [phase, setPhase] = useActionPhase();
+  const [phase, setPhase] = useState<ActionPhase>("idle");
   const [active, setActive] = useState<LoadAction>();
   const [error, setError] = useState("");
   // The load exists but did not go live. Submitting again must not create a second one.
   const [savedDraft, setSavedDraft] = useState<string>();
   const { json: write } = useRequestScope();
 
-  function finish(id: string) {
-    setPhase("done");
-    router.push(`/shipper/loads/${id}`);
-  }
+  // The button keeps working until the load itself opens.
+  const finish = (id: string) => router.push(`/shipper/loads/${id}`);
 
   function publish(id: string) {
     write<Load>(`/loads/${id}/publish`, {

@@ -1,35 +1,35 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "../../lib/api";
+import { know } from "../../lib/kept";
 import { useRequestScope } from "../../lib/use-request-scope";
 import { formatRate } from "../bids/types";
 import type { ShipmentDetail } from "../shipments/types";
-import { ActionButton, useActionPhase } from "../ui/action-button";
+import { ActionButton, type ActionPhase } from "../ui/action-button";
 import { Crossfade } from "../ui/crossfade";
 import { errorMessage, RetryPanel } from "../ui/page";
 import { LocalTime, Notice, StatusBadge } from "../ui/presentation";
-import { useKeptQuery } from "../ui/use-kept-query";
-import { useKnown } from "../ui/use-known";
+import { useKeptQuery, type Source } from "../ui/use-kept-query";
 import { useLiveEvents } from "../ui/use-live-refresh";
 import { BillingDocument, DocumentLayout, DocumentSkeleton, Settled, StopTimes, type Origin } from "./BillingDocument";
 import type { InvoiceDetail } from "./types";
 
 const events = ["invoice:updated", "payment:updated"];
 
+const invoicePage: Source<string, { invoice: InvoiceDetail; origin: Origin }> = { name: "invoice", read: async (id, signal) => {
+  const { data: invoice } = await apiFetch<InvoiceDetail>(`/invoices/${id}`, { signal });
+  // The accepted offer and the ready time were fixed when the load was booked.
+  const { acceptedRevision, load } = await know(`booking/${invoice.shipmentId}`, () => apiFetch<ShipmentDetail>(`/shipments/${invoice.shipmentId}`, { signal }));
+  return { invoice, origin: { acceptedRevision, pickupReadyAt: load.pickupReadyAt } };
+} };
+
 export function InvoicePage({ invoiceId, checkout }: { invoiceId: string; checkout?: string }) {
-  const know = useKnown();
-  const read = useCallback(async (id: string, signal: AbortSignal): Promise<{ invoice: InvoiceDetail; origin: Origin }> => {
-    const { data: invoice } = await apiFetch<InvoiceDetail>(`/invoices/${id}`, { signal });
-    // The accepted offer and the ready time were fixed when the load was booked.
-    const { acceptedRevision, load } = await know("shipment", () => apiFetch<ShipmentDetail>(`/shipments/${invoice.shipmentId}`, { signal }));
-    return { invoice, origin: { acceptedRevision, pickupReadyAt: load.pickupReadyAt } };
-  }, [know]);
-  const { shown, error, blocked, refresh, retry, retrying } = useKeptQuery(invoiceId, read);
+  const { shown, error, blocked, refresh, update, retry, retrying } = useKeptQuery(invoicePage, invoiceId);
   useLiveEvents(refresh, events);
 
-  const [phase, setPhase] = useActionPhase();
+  const [phase, setPhase] = useState<ActionPhase>("idle");
   const [checkoutError, setCheckoutError] = useState("");
   const { json: write } = useRequestScope();
   const { json: checkReturn } = useRequestScope();
@@ -52,8 +52,7 @@ export function InvoicePage({ invoiceId, checkout }: { invoiceId: string; checko
       onSuccess: ({ data }) => window.location.assign(data.checkoutUrl),
       onError: (failure) => {
         setCheckoutError(errorMessage(failure, "Could not start Stripe Checkout."));
-        setPhase("idle");
-        refresh();
+        update(() => setPhase("idle"));
       },
     });
   }

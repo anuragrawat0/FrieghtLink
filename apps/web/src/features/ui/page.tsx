@@ -42,18 +42,18 @@ export function RetryPanel({ title, message, retry, retrying, page }: { title: s
   </div>;
 }
 
-export function LoadFailure(props: { title: string; message: string; retry: () => void }) {
-  return <RetryPanel {...props} page />;
+/** Stands in for a screen on its first visit. */
+export function Loading({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
+  return <div role="status" className={cn("late", className)}><span className="sr-only">{label}</span>{children}</div>;
 }
 
 export function ListSkeleton({ rows = 5 }: { rows?: number }) {
-  return <div role="status" className="panel divide-y divide-line-soft overflow-hidden">
-    <span className="sr-only">Loading…</span>
+  return <Loading label="Loading…" className="panel divide-y divide-line-soft overflow-hidden">
     {Array.from({ length: rows }, (_, index) => <div key={index} className="flex items-center gap-6 px-6 py-4.5">
       <div className="flex-1"><Skeleton className="h-5 w-3/5" /><Skeleton className="mt-1.5 h-4 w-2/5" /></div>
       <Skeleton className="h-5 w-24 max-md:hidden" /><Skeleton className="h-7 w-20 rounded-full" />
     </div>)}
-  </div>;
+  </Loading>;
 }
 
 export const pageSize = 20;

@@ -7,14 +7,13 @@ import { useRef, useState, type ComponentProps, type FormEvent } from "react";
 import { Input } from "../../components/ui/input";
 import { ApiError } from "../../lib/api";
 import { setAccessToken } from "../../lib/session";
-import { disconnectSocket } from "../../lib/socket";
 import { useRequestScope } from "../../lib/use-request-scope";
-import { ActionButton, useActionPhase } from "../ui/action-button";
+import { ActionButton, type ActionPhase } from "../ui/action-button";
 import { Field } from "../ui/field";
 import { swap } from "../ui/motion";
 import { Notice } from "../ui/presentation";
 import { AuthLayout } from "./AuthLayout";
-import { rolePages, type Auth } from "./session";
+import { endSession, rolePages, type Auth } from "./session";
 
 export type AccountRole = "SHIPPER" | "CARRIER";
 type FieldName = "displayName" | "email" | "password" | "role";
@@ -57,7 +56,7 @@ function FormField({ label, hint, error, ...props }: ComponentProps<typeof Input
 export function AuthPage({ mode, initialRole }: { mode: "register" | "login"; initialRole?: AccountRole }) {
   const router = useRouter();
   const form = useRef<HTMLFormElement>(null);
-  const [phase, setPhase] = useActionPhase();
+  const [phase, setPhase] = useState<ActionPhase>("idle");
   const [errors, setErrors] = useState<Errors>({});
   const [error, setError] = useState("");
   const [role, setRole] = useState(initialRole);
@@ -101,8 +100,8 @@ export function AuthPage({ mode, initialRole }: { mode: "register" | "login"; in
     json<Auth>(`/auth/${mode}`, {
       init: { method: "POST", body: JSON.stringify(body) },
       onSuccess: ({ data }) => {
-        setPhase("done");
-        disconnectSocket();
+        // The button keeps working until the first screen opens. Nothing of an earlier session may carry over to it.
+        endSession();
         setAccessToken(data.accessToken);
         // A new carrier starts with its profile. Nothing else is open to it yet.
         router.replace(register ? rolePages[data.user.role].path : rolePages[data.user.role].home);
@@ -158,7 +157,7 @@ export function AuthPage({ mode, initialRole }: { mode: "register" | "login"; in
       <FormField label="Password" type="password" autoComplete={register ? "new-password" : "current-password"}
         hint={register ? "12 to 128 characters." : undefined} {...checks("password")} />
       {error && <Notice>{error}</Notice>}
-      <ActionButton type="submit" phase={phase} busyLabel={register ? "Creating account" : "Signing in"} doneLabel={register ? "Account created" : "Signed in"}>{register ? "Create account" : "Sign in"}</ActionButton>
+      <ActionButton type="submit" phase={phase} busyLabel={register ? "Creating account" : "Signing in"}>{register ? "Create account" : "Sign in"}</ActionButton>
     </form>
   </AuthLayout></MotionConfig>;
 }

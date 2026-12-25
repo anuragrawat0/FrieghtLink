@@ -1,17 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback } from "react";
 import { Button } from "../../components/ui/button";
 import { apiFetch } from "../../lib/api";
+import { know } from "../../lib/kept";
 import type { Load } from "../loads/types";
 import { RowTitle, type Column } from "../ui/list-table";
 import { EmptyState, PageHeader, pageSize } from "../ui/page";
 import { PagedList } from "../ui/paged-list";
 import { Lane, LocalTime, StatusBadge } from "../ui/presentation";
 import { Segmented } from "../ui/segmented";
-import { useKnown } from "../ui/use-known";
-import { usePagedList, type ListQuery } from "../ui/use-live-refresh";
+import { listScreen, usePagedList } from "../ui/use-live-refresh";
 import { formatRate, isAgreed, mayBeAgreed, type Bid, type BidDetail, type BidStatus } from "./types";
 
 type BidRow = { id: string; bid: Bid; load: Load; agreed: boolean };
@@ -32,21 +31,21 @@ const columns: Column<BidRow>[] = [
   { header: "Status", cell: (row) => <BidState {...row} /> },
 ];
 
+export const myBids = listScreen<BidRow, BidStatus | "">("bids", "", async ({ filter, offset }, signal) => {
+  const { data, meta } = await apiFetch<Bid[]>(`/bids?limit=${pageSize}&offset=${offset}${filter ? `&status=${filter}` : ""}`, { signal });
+  const rows = await Promise.all(data.map(async (bid): Promise<BidRow> => {
+    // The route of a published load and the offers up to one revision never change, so each is read once.
+    const [load, detail] = await Promise.all([
+      know(`load/${bid.loadId}`, () => apiFetch<Load>(`/loads/${bid.loadId}`, { signal })),
+      mayBeAgreed(bid) ? know(`offers/${bid.id}/${bid.currentRevision}`, () => apiFetch<BidDetail>(`/bids/${bid.id}`, { signal })) : undefined,
+    ]);
+    return { id: bid.id, bid, load, agreed: detail !== undefined && isAgreed(detail) };
+  }));
+  return { rows, hasMore: meta?.hasMore ?? false };
+});
+
 export function MyBidsPage() {
-  const know = useKnown();
-  const read = useCallback(async ({ filter, offset }: ListQuery<BidStatus | "">, signal: AbortSignal) => {
-    const { data, meta } = await apiFetch<Bid[]>(`/bids?limit=${pageSize}&offset=${offset}${filter ? `&status=${filter}` : ""}`, { signal });
-    const rows = await Promise.all(data.map(async (bid): Promise<BidRow> => {
-      // The route of a published load and the offers up to one revision never change, so each is read once.
-      const [load, detail] = await Promise.all([
-        know(`load/${bid.loadId}`, () => apiFetch<Load>(`/loads/${bid.loadId}`, { signal })),
-        mayBeAgreed(bid) ? know(`bid/${bid.id}/${bid.currentRevision}`, () => apiFetch<BidDetail>(`/bids/${bid.id}`, { signal })) : undefined,
-      ]);
-      return { id: bid.id, bid, load, agreed: detail !== undefined && isAgreed(detail) };
-    }));
-    return { rows, hasMore: meta?.hasMore ?? false };
-  }, [know]);
-  const list = usePagedList<BidRow, BidStatus | "">("", read, events);
+  const list = usePagedList(myBids, events);
 
   return <>
     <PageHeader title="My bids" />

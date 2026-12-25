@@ -2,18 +2,19 @@
 
 import type { LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, type ReactNode } from "react";
 import { Button } from "../../components/ui/button";
 import { Skeleton } from "../../components/ui/skeleton";
 import { apiFetch, type ApiResult } from "../../lib/api";
-import { useRequestScope } from "../../lib/use-request-scope";
+import { know } from "../../lib/kept";
 import type { Bid } from "../bids/types";
 import { LiveMap } from "../shipments/LiveMap";
 import { readCheckpoints } from "../shipments/read-checkpoints";
 import { shipmentStatus, type Checkpoint, type Shipment, type ShipmentDetail, type ShipmentRole } from "../shipments/types";
 import { useShipmentRoom } from "../shipments/use-shipment-room";
-import { EmptyState } from "../ui/page";
+import { EmptyState, Loading } from "../ui/page";
 import { LocalTime, StatusBadge } from "../ui/presentation";
+import { useKeptQuery, type Source } from "../ui/use-kept-query";
 
 /** The first 100 rows of a list. `count` reads "100+" when there are more. */
 export async function readAll<T>(path: `/${string}`, signal: AbortSignal) {
@@ -56,24 +57,23 @@ export function nextArrival(shipments: Shipment[]) {
     !next || (shipment.currentEtaAt ?? "9") < (next.currentEtaAt ?? "9") ? shipment : next, undefined);
 }
 
+type Tile = { shipment: ShipmentDetail; checkpoints: Checkpoint[]; carrier?: string };
+const tile = (role: ShipmentRole): Source<string, Tile> => ({ name: "tile", read: async (id, signal) => {
+  const [{ data: shipment }, checkpoints] = await Promise.all([apiFetch<ShipmentDetail>(`/shipments/${id}`, { signal }), readCheckpoints(id, signal)]);
+  const bid = role === "shipper" ? await know(`bid/${shipment.acceptedBidId}`, () => apiFetch<Bid>(`/bids/${shipment.acceptedBidId}`, { signal })) : undefined;
+  return { shipment, checkpoints, carrier: bid?.carrierDisplayName };
+} });
+const tiles = { shipper: tile("shipper"), carrier: tile("carrier") };
+
 function LiveShipment({ id, role, onUpdate }: { id: string; role: ShipmentRole; onUpdate: () => void }) {
-  const [view, setView] = useState<{ shipment: ShipmentDetail; checkpoints: Checkpoint[]; carrier?: string }>();
-  const [failed, setFailed] = useState(false);
-  const { run } = useRequestScope();
-  const refresh = useCallback(() => {
-    run(async (signal) => {
-      const [{ data: shipment }, checkpoints] = await Promise.all([apiFetch<ShipmentDetail>(`/shipments/${id}`, { signal }), readCheckpoints(id, signal)]);
-      const bid = role === "shipper" ? await apiFetch<Bid>(`/bids/${shipment.acceptedBidId}`, { signal }) : undefined;
-      return { shipment, checkpoints, carrier: bid?.data.carrierDisplayName };
-    }, { onSuccess: (next) => { setView(next); setFailed(false); }, onError: () => setFailed(true) });
-  }, [id, role, run]);
+  const { shown, blocked, refresh, retry } = useKeptQuery(tiles[role], id);
   // The totals beside this tile depend on the same shipment.
   const update = useCallback(() => { refresh(); onUpdate(); }, [refresh, onUpdate]);
   useShipmentRoom(id, refresh, update);
 
-  if (!view) return failed ? <EmptyState title="The live map did not load" className="flex-1 content-center" action={<Button variant="outline" onClick={refresh}>Try again</Button>}>Your shipments are still listed under Shipments.</EmptyState>
-    : <Skeleton className="min-h-70 flex-1 rounded-none" />;
-  const { shipment, checkpoints, carrier } = view;
+  if (blocked) return <EmptyState title="The live map did not load" className="flex-1 content-center" action={<Button variant="outline" onClick={retry}>Try again</Button>}>Your shipments are still listed under Shipments.</EmptyState>;
+  if (!shown) return <Skeleton className="late min-h-70 flex-1 rounded-none" />;
+  const { shipment, checkpoints, carrier } = shown.value;
   const { load, currentEtaAt, deliveryArrivedAt } = shipment;
   return <>
     <div className="relative min-h-50 flex-1"><LiveMap still shipment={shipment} checkpoints={checkpoints} /></div>
@@ -105,11 +105,10 @@ export function ListPanel({ title, href, link, children }: { title: string; href
 }
 
 export function OverviewSkeleton() {
-  return <div role="status">
-    <span className="sr-only">Loading overview…</span>
+  return <Loading label="Loading overview…">
     <Skeleton className="h-8 w-40" />
     <Skeleton className="mt-6 h-34 rounded-xl max-sm:h-80" />
     <div className="mt-5 flex flex-wrap gap-5"><Skeleton className="h-80 flex-[1.6_1_30rem] rounded-xl" /><Skeleton className="h-80 flex-[1_1_21.25rem] rounded-xl" /></div>
     <Skeleton className="mt-5 h-80 rounded-xl" />
-  </div>;
+  </Loading>;
 }

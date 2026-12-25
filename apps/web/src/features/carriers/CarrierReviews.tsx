@@ -3,26 +3,31 @@
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useSelectedLayoutSegment } from "next/navigation";
-import { useCallback } from "react";
+import { useEffect } from "react";
 import { Button } from "../../components/ui/button";
 import { Skeleton } from "../../components/ui/skeleton";
 import { apiFetch } from "../../lib/api";
 import { cn } from "../../lib/utils";
 import { Crossfade, Waiting } from "../ui/crossfade";
-import { BackLink, EmptyState, errorMessage, PageHeader, Pager, pageSize, RetryPanel } from "../ui/page";
+import { BackLink, EmptyState, errorMessage, Loading, PageHeader, Pager, pageSize, RetryPanel } from "../ui/page";
 import { LocalTime, Notice } from "../ui/presentation";
-import { usePagedList, type ListQuery, type PagedList } from "../ui/use-live-refresh";
+import { listScreen, usePagedList, type PagedList } from "../ui/use-live-refresh";
 import { ReviewPanel } from "./ReviewPanel";
 import type { AdminCarrier } from "./types";
 
 type QueueRow = AdminCarrier & { id: string };
-// Verification events only go to the carrier, so the queue is read again on reconnect and after each decision.
+// Verification events only go to the carrier, so the queue is also read on a timer, on focus and after each decision.
 const events: string[] = [];
+const refreshMs = 30_000;
+export const reviewQueue = listScreen<QueueRow, "">("reviews", "", async ({ offset }, signal) => {
+  const { data, meta } = await apiFetch<AdminCarrier[]>(`/admin/carriers?status=PENDING&limit=${pageSize}&offset=${offset}`, { signal });
+  return { rows: data.map((row) => ({ ...row, id: row.carrierProfile.id })), hasMore: meta?.hasMore ?? false };
+});
 
 function Queue({ list, selected }: { list: PagedList<QueueRow, "">; selected: string | null }) {
   const { shown, error, blocked, pending, retry, retrying, goTo } = list;
   if (blocked) return <RetryPanel title="The queue did not load" message={errorMessage(error, "Check your connection and try again.")} retry={retry} retrying={retrying} />;
-  if (!shown) return <div role="status" className="panel grid gap-1 p-3"><span className="sr-only">Loading reviews…</span>{[0, 1, 2, 3].map((row) => <div key={row} className="px-3.5 py-4"><Skeleton className="h-5 w-3/5" /><Skeleton className="mt-1.5 h-4 w-2/5" /></div>)}</div>;
+  if (!shown) return <Loading label="Loading reviews…" className="panel grid gap-1 p-3">{[0, 1, 2, 3].map((row) => <div key={row} className="px-3.5 py-4"><Skeleton className="h-5 w-3/5" /><Skeleton className="mt-1.5 h-4 w-2/5" /></div>)}</Loading>;
   const { query: { offset }, value: { rows, hasMore } } = shown;
   return <>
     {error !== undefined && <Notice className="mb-4" retry={retry}>{errorMessage(error, "Could not update the queue.")}</Notice>}
@@ -47,11 +52,13 @@ function Queue({ list, selected }: { list: PagedList<QueueRow, "">; selected: st
 /** The queue stays beside the open carrier. On a phone they take turns. */
 export function CarrierReviews() {
   const selected = useSelectedLayoutSegment();
-  const read = useCallback(async ({ offset }: ListQuery<"">, signal: AbortSignal) => {
-    const { data, meta } = await apiFetch<AdminCarrier[]>(`/admin/carriers?status=PENDING&limit=${pageSize}&offset=${offset}`, { signal });
-    return { rows: data.map((row) => ({ ...row, id: row.carrierProfile.id })), hasMore: meta?.hasMore ?? false };
-  }, []);
-  const list = usePagedList<QueueRow, "">("", read, events);
+  const list = usePagedList(reviewQueue, events);
+  const { poll } = list;
+  useEffect(() => {
+    const timer = window.setInterval(poll, refreshMs);
+    window.addEventListener("focus", poll);
+    return () => { window.clearInterval(timer); window.removeEventListener("focus", poll); };
+  }, [poll]);
   const rows = list.shown?.value.rows ?? [];
   const next = rows.find(({ id }) => id !== selected);
 

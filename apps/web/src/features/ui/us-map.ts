@@ -21,11 +21,25 @@ export function onMap({ x, y }: MapPoint) {
   return x > 0 && x < usMap.width && y > 0 && y < usMap.height;
 }
 
-/** A lane as a shallow arc. It bows to the left of its direction, so a lane and its return trip never share a line. */
+/** Where a lane bends. It bows to the left of its direction, so a lane and its return trip never share a line. */
+function bend(from: MapPoint, to: MapPoint, bow: number): MapPoint {
+  return { x: (from.x + to.x) / 2 + (to.y - from.y) * bow, y: (from.y + to.y) / 2 - (to.x - from.x) * bow };
+}
+
+/** A lane as a shallow arc. */
 export function lanePath(from: MapPoint, to: MapPoint, bow = 0.2) {
-  const [dx, dy] = [to.x - from.x, to.y - from.y];
-  const points = [from.x, from.y, (from.x + to.x) / 2 + dy * bow, (from.y + to.y) / 2 - dx * bow, to.x, to.y].map(Math.round);
-  return `M${points[0]} ${points[1]}Q${points[2]} ${points[3]} ${points[4]} ${points[5]}`;
+  const [x1, y1, x2, y2, x3, y3] = [from, bend(from, to, bow), to].flatMap(({ x, y }) => [Math.round(x), Math.round(y)]);
+  return `M${x1} ${y1}Q${x2} ${y2} ${x3} ${y3}`;
+}
+
+/** Points along the same arc, close enough together to tell what the line runs through. */
+export function lanePoints(from: MapPoint, to: MapPoint, bow = 0.2, steps = 120): MapPoint[] {
+  const via = bend(from, to, bow);
+  return Array.from({ length: steps + 1 }, (_, step) => {
+    const t = step / steps;
+    const along = (a: number, b: number, c: number) => (1 - t) ** 2 * a + 2 * (1 - t) * t * b + t ** 2 * c;
+    return { x: along(from.x, via.x, to.x), y: along(from.y, via.y, to.y) };
+  });
 }
 
 /** The part of the map that holds every point, with room for names around them, in the drawing's own proportions. */

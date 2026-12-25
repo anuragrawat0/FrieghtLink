@@ -3,7 +3,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../components/ui/alert-dialog";
-import { ActionButton, useActionPhase } from "../ui/action-button";
+import { ActionButton, type ActionPhase } from "../ui/action-button";
 import { swap } from "../ui/motion";
 import { Notice } from "../ui/presentation";
 import { ProofForm } from "./ProofForm";
@@ -20,7 +20,7 @@ export function CarrierTracking({ shipment, checkpoints, onCheckpoint, onProof, 
   /** For the landing page: a photo is already chosen, and nothing is permanent enough to confirm. */
   samplePhoto?: string;
 }) {
-  const [phase, setPhase] = useActionPhase();
+  const [phase, setPhase] = useState<ActionPhase>("idle");
   const [active, setActive] = useState<TrackingKind | "PROOF">();
   const [error, setError] = useState("");
   // The dialog keeps its wording while it closes, so whether it is open is tracked separately.
@@ -40,7 +40,7 @@ export function CarrierTracking({ shipment, checkpoints, onCheckpoint, onProof, 
     setPhase("busy");
     setError("");
     return {
-      onSuccess: () => setPhase("done"),
+      onSuccess: () => setPhase("idle"),
       onError: (failure) => {
         setPhase("idle");
         setError(failure instanceof Error ? failure.message : "Could not record the shipment update.");

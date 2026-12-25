@@ -1,17 +1,16 @@
 "use client";
 
 import { Check, MessageSquareText, ReceiptText } from "lucide-react";
-import { useCallback, useState } from "react";
 import { apiFetch } from "../../lib/api";
-import { useRequestScope } from "../../lib/use-request-scope";
 import { formatRate, isAgreed, mayBeAgreed, type Bid, type BidDetail } from "../bids/types";
 import type { Invoice } from "../billing/types";
 import { CreateLoadButton, RecentLoads } from "../loads/LoadsPage";
 import type { Load } from "../loads/types";
 import type { Shipment } from "../shipments/types";
-import { EmptyState, errorMessage, LoadFailure, PageHeader } from "../ui/page";
+import { EmptyState, errorMessage, PageHeader, RetryPanel } from "../ui/page";
 import { LocalTime, Notice } from "../ui/presentation";
-import { useLiveRefresh } from "../ui/use-live-refresh";
+import { useKeptQuery, type Screen } from "../ui/use-kept-query";
+import { useLiveEvents } from "../ui/use-live-refresh";
 import { Attention, ListPanel, LiveTile, nextArrival, OverviewSkeleton, readAll, Stat, StatStrip, type AttentionItem, type Rows } from "./parts";
 
 const events = ["bid:updated", "load:assigned", "invoice:updated", "payment:updated"];
@@ -74,16 +73,15 @@ function punctuality({ completed, delivered }: View) {
   return `${onTime} of ${completed.more ? "the latest " : ""}${total} arrived on time`;
 }
 
-export function ShipperOverview() {
-  const [view, setView] = useState<View>();
-  const [error, setError] = useState("");
-  const { run } = useRequestScope();
-  const refresh = useCallback(() => {
-    run(readView, { onSuccess: (next) => { setView(next); setError(""); }, onError: (failure) => setError(errorMessage(failure, "Could not load the overview.")) });
-  }, [run]);
-  useLiveRefresh(refresh, events);
+export const shipperOverview: Screen<"", View> = { name: "overview", first: () => "", read: (_, signal) => readView(signal) };
 
-  if (!view) return error ? <LoadFailure title="The overview did not load" message={error} retry={() => { setError(""); refresh(); }} /> : <OverviewSkeleton />;
+export function ShipperOverview() {
+  const { shown, error, blocked, refresh, retry, retrying } = useKeptQuery(shipperOverview, shipperOverview.first);
+  useLiveEvents(refresh, events);
+
+  if (blocked) return <RetryPanel page title="The overview did not load" message={errorMessage(error, "Could not load the overview.")} retry={retry} retrying={retrying} />;
+  if (!shown) return <OverviewSkeleton />;
+  const view = shown.value;
   const { open, offers, transit, invoices, completed, recent } = view;
   const bidCount = offers.reduce((sum, { bids }) => sum + bids.rows.length, 0);
   const moreBids = open.rows.length > bidLoads || offers.some(({ bids }) => bids.more);
@@ -91,7 +89,7 @@ export function ShipperOverview() {
 
   return <>
     <PageHeader title="Overview"><CreateLoadButton /></PageHeader>
-    {error && <Notice className="mt-5" retry={refresh}>{error}</Notice>}
+    {error !== undefined && <Notice className="mt-5" retry={retry}>{errorMessage(error, "Could not update the overview.")}</Notice>}
     <StatStrip>
       <Stat label="Open loads" value={open.count}>{bidCount}{moreBids && "+"} active {bidCount === 1 && !moreBids ? "bid" : "bids"}</Stat>
       <Stat label="In transit" value={transit.count}>{next?.currentEtaAt ? <>{transit.rows.length === 1 ? "Arriving" : "Next arrival"} <LocalTime short value={next.currentEtaAt} /></> : next ? "At the delivery" : "Nothing on the road"}</Stat>
