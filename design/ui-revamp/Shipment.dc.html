@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shipment tracking</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+body{margin:0;background:#F4F5F7}
+a{color:#0847C2;text-decoration:none}a:hover{color:#0B5FFF}
+button{transition:transform .15s ease-out,background-color .15s ease-out}button:active{transform:scale(.98)}
+.pri:hover{background:linear-gradient(#2C3541,#171C24)!important}.sec:hover{background:#fff!important}
+a:focus-visible,button:focus-visible{outline:2px solid #0B5FFF;outline-offset:2px}
+@keyframes inn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+.new{animation:inn .28s ease-out}
+.mv{transition:cx .7s cubic-bezier(.3,0,.2,1),cy .7s cubic-bezier(.3,0,.2,1)}.bar{transition:width .7s cubic-bezier(.3,0,.2,1)}
+@media(max-width:700px){[aria-label="Live map"]>div{min-height:0!important}.sb{flex-direction:row!important;align-items:center;gap:12px!important;padding:10px 12px!important;min-height:0!important}.sb-n{scrollbar-width:none;flex-direction:row!important;overflow-x:auto;flex:1;min-width:0}.sb-n a{flex:none}.sb-n svg{display:none}.sb-u{display:none!important}.sb-l{font-size:0!important;padding:4px!important}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 900px; font-family: Geist, 'Helvetica Neue', Arial, sans-serif; font-size: 15px; line-height: 1.45; color: #0B0F14; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased">
+<div style="flex: 1 0 240px; display: flex; flex-direction: column; background: #fff; box-shadow: inset -1px 0 0 #E4E7EC"><dc-import name="Sidebar" role="carrier" active="Shipments" hint-size="100%,640px" style="flex: 1; display: block"></dc-import></div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: clamp(20px,2.4vw,32px)">
+<div style="display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between">
+<div style="min-width: 0"><a href="Shipment.dc.html" style="font-size: 14px; font-weight: 500">All shipments</a><h1 style="margin: 6px 0 0; font-size: 28px; line-height: 1.15; letter-spacing: -.03em; font-weight: 600">Chicago, IL to Columbus, OH</h1><p style="margin: 6px 0 0; color: #586273">Palletized paper goods, 18 pallets</p></div>
+<span style="display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 99px; font-size: 14px; font-weight: 500; background: {{ pillBg }}; color: {{ pillInk }}"><span style="width: 8px; height: 8px; border-radius: 99px; background: currentColor"></span>{{ status }}</span>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 20px; margin-top: 24px; align-items: stretch">
+<section aria-label="Live map" style="flex: 2 1 520px; min-width: 0; display: flex; flex-direction: column; border-radius: 14px; background: #fff; overflow: hidden; box-shadow: 0 1px 2px rgba(11,15,20,.05), 0 4px 12px rgba(11,15,20,.04)">
+<div style="position: relative; flex: 1 1 auto; min-height: 340px; aspect-ratio: 1000 / 760; background: #DCE4EC">
+<img src="region.svg" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover">
+<svg viewBox="0 0 1000 760" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Map of the route from Chicago to Columbus with the truck's recorded positions" style="position: absolute; inset: 0; width: 100%; height: 100%" fill="none">
+<g font-size="15" fill="#566374"><text x="372" y="226">South Bend</text><text x="546" y="344">Fort Wayne</text><text x="392" y="614">Indianapolis</text><text x="782" y="230">Toledo</text><text x="697" y="412">Lima</text><text x="196" y="96" font-size="17" fill="#4A627C">Lake Michigan</text></g>
+<g fill="#8593A4"><circle cx="360" cy="231" r="3"></circle><circle cx="526" cy="350" r="3"></circle><circle cx="374" cy="608" r="3"></circle><circle cx="766" cy="235" r="3"></circle><circle cx="681" cy="416" r="3"></circle></g>
+<path d="{{ rest }}" stroke="#7D8FA6" stroke-width="3.5" stroke-dasharray="2 10" stroke-linecap="round"></path>
+<path d="{{ trail }}" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"></path>
+<path d="{{ trail }}" stroke="#0B5FFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"></path>
+<sc-for list="{{ dots }}" as="d" hint-placeholder-count="2"><circle cx="{{ d.x }}" cy="{{ d.y }}" r="5" fill="#fff" stroke="#0B5FFF" stroke-width="3"></circle></sc-for>
+<circle cx="153" cy="190" r="10" fill="#0B0F14" stroke="#fff" stroke-width="4"></circle>
+<circle cx="847" cy="570" r="9" fill="#fff" stroke="#0B0F14" stroke-width="5"></circle>
+<circle class="mv" cx="{{ tx }}" cy="{{ ty }}" r="30" fill="#0B5FFF" fill-opacity=".16"></circle>
+<circle class="mv" cx="{{ tx }}" cy="{{ ty }}" r="13" fill="#0B5FFF" stroke="#fff" stroke-width="5"></circle>
+<g font-size="18" font-weight="600" fill="#0B0F14" stroke="#F3F4F6" stroke-width="5" paint-order="stroke"><text x="153" y="230" text-anchor="middle">Chicago</text><text x="800" y="608">Columbus</text></g>
+</svg>
+<div style="position: absolute; left: 16px; bottom: 16px; display: flex; flex-direction: column; border-radius: 8px; overflow: hidden; background: #fff; box-shadow: 0 1px 2px rgba(11,15,20,.1), 0 6px 16px rgba(11,15,20,.1)"><button type="button" class="sec" aria-label="Zoom in" style="width: 44px; height: 44px; border: 0; border-bottom: 1px solid #E4E7EC; background: #fff; font: 400 20px Geist, sans-serif; color: #0B0F14">+</button><button type="button" class="sec" aria-label="Zoom out" style="width: 44px; height: 44px; border: 0; background: #fff; font: 400 20px Geist, sans-serif; color: #0B0F14">−</button></div>
+<div style="position: absolute; right: 0; bottom: 0; padding: 3px 8px; background: rgba(255,255,255,.85); font-size: 12px; color: #465061">Leaflet, © OpenStreetMap contributors</div>
+</div>
+<dl style="display: flex; flex-wrap: wrap; gap: 16px 40px; margin: 0; padding: 20px 24px"><div><dt style="font-size: 13px; color: #586273">Pickup ready</dt><dd style="margin: 2px 0 0; font-weight: 500">Dec 23, 8:00 AM</dd></div><div><dt style="font-size: 13px; color: #586273">Deliver by</dt><dd style="margin: 2px 0 0; font-weight: 500">Dec 23, 6:00 PM</dd></div><div><dt style="font-size: 13px; color: #586273">Accepted rate</dt><dd style="margin: 2px 0 0; font-weight: 500">$1,100.00</dd></div><div><dt style="font-size: 13px; color: #586273">Shipment</dt><dd style="margin: 2px 0 0; font: 500 14px 'Geist Mono', monospace">bd01bac4</dd></div></dl>
+</section>
+
+<div style="flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+<section aria-label="Next action" style="border-radius: 14px; background: #fff; padding: 24px; box-shadow: 0 1px 2px rgba(11,15,20,.05), 0 4px 12px rgba(11,15,20,.04)">
+<div style="font-size: 14px; color: #586273">{{ etaLabel }}</div>
+<div style="font-size: 40px; line-height: 1.1; font-weight: 600; letter-spacing: -.04em">{{ eta }}</div>
+<div style="margin-top: 4px; font-size: 14px; color: #0B6B3A; font-weight: 500">{{ margin }}</div>
+<div style="margin-top: 20px; height: 8px; border-radius: 8px; background: #E4E8EE; overflow: hidden"><div class="bar" style="height: 100%; width: {{ pct }}; border-radius: 8px; background: #0B5FFF"></div></div>
+<div style="display: flex; justify-content: space-between; margin-top: 8px; font-size: 13px; color: #586273"><span>{{ done }}</span><span>{{ left }}</span></div>
+<sc-if value="{{ moving }}" hint-placeholder-val="{{ true }}"><div style="display: flex; flex-direction: column; gap: 10px; margin-top: 24px"><button type="button" class="pri" onClick="{{ arrive }}" style="min-height: 42px; padding: 0 16px; border: 0; border-radius: 10px; background: linear-gradient(#1C232C, #0B0F14); box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 1px 2px rgba(11,15,20,.24), 0 4px 12px rgba(11,15,20,.12); color: #fff; font: 500 14px Geist, sans-serif; cursor: pointer">Arrived at delivery</button><sc-if value="{{ canPing }}" hint-placeholder-val="{{ true }}"><button type="button" class="sec" onClick="{{ ping }}" style="min-height: 42px; padding: 0 16px; border: 0; border-radius: 10px; background: linear-gradient(#fff, #F6F7F9); box-shadow: 0 0 0 1px #D3D9E1, 0 1px 2px rgba(11,15,20,.07); color: #0B0F14; font: 500 14px Geist, sans-serif; cursor: pointer">Simulate GPS</button></sc-if></div></sc-if>
+<sc-if value="{{ arrived }}" hint-placeholder-val="{{ false }}"><div class="new" style="margin-top: 24px"><div style="border: 1.5px dashed #A9B6C6; border-radius: 12px; padding: 20px; text-align: center; background: #FAFBFC"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#0B5FFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"></path><circle cx="12" cy="13" r="3.500"></circle></svg><div style="margin-top: 6px; font-weight: 500">dock-photo.jpg is ready</div><div style="font-size: 13px; color: #586273">JPEG or PNG, up to 5 MB</div></div><button type="button" class="pri" onClick="{{ deliver }}" style="width: 100%; margin-top: 10px; min-height: 42px; padding: 0 16px; border: 0; border-radius: 10px; background: linear-gradient(#1C232C, #0B0F14); box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 1px 2px rgba(11,15,20,.24), 0 4px 12px rgba(11,15,20,.12); color: #fff; font: 500 14px Geist, sans-serif; cursor: pointer">Upload proof of delivery</button></div></sc-if>
+<sc-if value="{{ delivered }}" hint-placeholder-val="{{ false }}"><div class="new" style="margin-top: 24px"><a href="Invoice.dc.html" class="pri" style="display: flex; align-items: center; justify-content: center; min-height: 42px; padding: 0 16px; border: 0; border-radius: 10px; background: linear-gradient(#1C232C, #0B0F14); box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 1px 2px rgba(11,15,20,.24), 0 4px 12px rgba(11,15,20,.12); color: #fff; font: 500 14px Geist, sans-serif; cursor: pointer">View invoice</a></div></sc-if>
+</section>
+<section aria-label="Timeline" style="flex: 1; border-radius: 14px; background: #fff; padding: 24px; box-shadow: 0 1px 2px rgba(11,15,20,.05), 0 4px 12px rgba(11,15,20,.04)">
+<h2 style="margin: 0 0 18px; font-size: 16px; font-weight: 600; letter-spacing: -.01em">Timeline</h2>
+<ol style="list-style: none; margin: 0; padding: 0">
+<sc-for list="{{ events }}" as="e" hint-placeholder-count="6"><li key="{{ e.name }}" class="{{ e.cls }}" style="position: relative; display: flex; justify-content: space-between; gap: 12px; padding: 0 0 18px 28px"><span aria-hidden="true" style="position: absolute; left: 5px; top: 8px; bottom: -8px; width: 2px; background: {{ e.line }}"></span><span aria-hidden="true" style="position: absolute; left: 0; top: 5px; box-sizing: border-box; width: 12px; height: 12px; border-radius: 99px; background: {{ e.fill }}; box-shadow: 0 0 0 3px #fff, 0 0 0 {{ e.ring }} rgba(11,95,255,.2)"></span><span style="font-weight: {{ e.weight }}; color: {{ e.ink }}">{{ e.name }}</span><span style="flex: none; font-size: 14px; color: #586273">{{ e.time }}</span></li></sc-for>
+</ol>
+</section>
+</div>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { n: 3, stage: 'moving' }; }
+  renderVals() {
+    const P = [[153,190],[289,238],[399,340],[529,371],[611,450],[847,570]];
+    const G = [null,['near South Bend, IN','9:40 AM',365,'3:17 PM','2 h 43 min'],['near Plymouth, IN','10:55 AM',284,'3:18 PM','2 h 42 min'],['near Fort Wayne, IN','12:02 PM',212,'3:18 PM','2 h 42 min'],['near Lima, OH','1:04 PM',150,'3:23 PM','2 h 37 min']];
+    const { n, stage } = this.state, end = stage !== 'moving';
+    const pts = end ? P.slice(0, n + 1).concat([P[5]]) : P.slice(0, n + 1);
+    const at = pts[pts.length - 1], km = end ? 0 : G[n][2];
+    const path = (a) => 'M' + a.map((p) => p.join(' ')).join('L');
+    const ev = [['Assigned','Dec 22, 4:15 PM'],['Arrived at pickup','7:48 AM'],['Picked up','8:26 AM']];
+    for (let i = 1; i <= n; i++) ev.push(['Position ' + G[i][0], G[i][1]]);
+    if (end) ev.push(['Arrived at delivery','3:19 PM']);
+    if (stage === 'delivered') ev.push(['Delivered','5:49 PM']);
+    ev.reverse();
+    return {
+      moving: stage === 'moving', arrived: stage === 'arrived', delivered: stage === 'delivered', canPing: n < 4,
+      status: stage === 'delivered' ? 'Delivered' : 'In transit',
+      pillBg: stage === 'delivered' ? '#E3F5EA' : '#EAF1FF', pillInk: stage === 'delivered' ? '#0B6B3A' : '#0847C2',
+      etaLabel: stage === 'delivered' ? 'Delivered' : end ? 'Arrived' : 'Estimated arrival', eta: stage === 'delivered' ? '5:49 PM' : end ? '3:19 PM' : G[n][3],
+      margin: end ? 'Arrived 2 h 41 min before the deadline' : G[n][4] + ' before the deadline',
+      pct: Math.round(100 * (1 - km / 444)) + '%', done: (444 - km) + ' of 444 km', left: km ? km + ' km to go' : 'At the dock',
+      trail: path(pts), rest: end ? '' : path([at, P[5]]), dots: pts.slice(1, -1).map((p) => ({ x: p[0], y: p[1] })), tx: at[0], ty: at[1],
+      events: ev.map((e, i) => ({ name: e[0], time: e[1], cls: i === 0 ? 'new' : '', fill: i === 0 ? '#0B5FFF' : '#9AA7B7', ring: i === 0 ? '6px' : '0px', line: i === ev.length - 1 ? 'transparent' : '#E1E6EC', weight: i === 0 ? 600 : 400, ink: i === 0 ? '#0B0F14' : '#333D4A' })),
+      ping: () => this.setState({ n: Math.min(4, n + 1) }), arrive: () => this.setState({ stage: 'arrived' }), deliver: () => this.setState({ stage: 'delivered' })
+    };
+  }
+}
+</script>
+</body>
+</html>
