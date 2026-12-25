@@ -2,30 +2,22 @@
 
 import { Download } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Button } from "../../components/ui/button";
 import { apiFetch } from "../../lib/api";
-import { connectSocket } from "../../lib/socket";
 import { useRequestScope } from "../../lib/use-request-scope";
 import { formatRate, type Bid } from "../bids/types";
 import type { InvoiceDetail } from "../billing/types";
-import type { Load } from "../loads/LoadForm";
-import { Notice, ShortId, StatusBadge } from "../ui/presentation";
+import type { Load } from "../loads/types";
+import { errorMessage, LoadFailure } from "../ui/page";
+import { Notice, StatusBadge } from "../ui/presentation";
 import { CarrierTracking, type WriteResult } from "./CarrierTracking";
 import { Fact, ShipmentSkeleton, ShipmentView } from "./ShipmentView";
+import { readCheckpoints } from "./read-checkpoints";
 import type { Checkpoint, ShipmentDetail, ShipmentRole } from "./types";
+import { useShipmentRoom } from "./use-shipment-room";
 
 type View = { shipment: ShipmentDetail; checkpoints: Checkpoint[]; invoice: InvoiceDetail | null; carrier: string | null };
-const pageSize = 100;
-
-async function readCheckpoints(shipmentId: string, signal: AbortSignal) {
-  const checkpoints: Checkpoint[] = [];
-  for (let offset = 0; ; offset += pageSize) {
-    const { data, meta } = await apiFetch<Checkpoint[]>(`/shipments/${shipmentId}/checkpoints?limit=${pageSize}&offset=${offset}`, { signal });
-    checkpoints.push(...data);
-    if (!meta?.hasMore) return checkpoints;
-  }
-}
 
 /** The shipper only watches, so this says what it is waiting for. */
 function waitingFor(last: Checkpoint["kind"] | undefined, { pickupCity, deliveryCity }: Load) {
@@ -42,7 +34,7 @@ export function ShipmentPage({ shipmentId, role }: { shipmentId: string; role: S
   const [view, setView] = useState<View>();
   const [error, setError] = useState("");
   const [downloadError, setDownloadError] = useState("");
-  const { run, cancel } = useRequestScope();
+  const { run } = useRequestScope();
   const { blob } = useRequestScope();
   const { json: write } = useRequestScope();
   const carrierName = useRef<string>(undefined);
@@ -60,39 +52,11 @@ export function ShipmentPage({ shipmentId, role }: { shipmentId: string; role: S
       return { shipment, checkpoints, invoice: invoice?.data ?? null, carrier: carrierName.current ?? null };
     }, {
       onSuccess: (next) => { setView(next); setError(""); },
-      onError: (failure) => setError(failure instanceof Error ? failure.message : "Could not load the shipment."),
+      onError: (failure) => setError(errorMessage(failure, "Could not load the shipment.")),
     });
   }, [run, shipmentId, role]);
 
-  useEffect(() => {
-    const socket = connectSocket();
-    const room = { shipmentId };
-    let active = true;
-    let joined = false;
-
-    function subscribe() {
-      socket.timeout(5_000).emit("shipment:subscribe", room, (error: Error | null, ack?: { ok: boolean }) => {
-        if (!active) return;
-        joined = !error && ack?.ok === true;
-        refresh();
-      });
-    }
-    function onUpdate(event: { shipmentId: string }) {
-      if (joined && event.shipmentId === shipmentId.toLowerCase()) refresh();
-    }
-    function onDisconnect() { joined = false; }
-
-    socket.on("connect", subscribe).on("disconnect", onDisconnect).on("shipment:updated", onUpdate).on("invoice:updated", onUpdate);
-    if (socket.connected) subscribe();
-    refresh();
-
-    return () => {
-      active = false;
-      socket.off("connect", subscribe).off("disconnect", onDisconnect).off("shipment:updated", onUpdate).off("invoice:updated", onUpdate);
-      if (socket.connected) socket.emit("shipment:unsubscribe", room, () => {});
-      cancel();
-    };
-  }, [cancel, refresh, shipmentId]);
+  useShipmentRoom(shipmentId, refresh);
 
   function downloadProof() {
     setDownloadError("");
@@ -105,7 +69,7 @@ export function ShipmentPage({ shipmentId, role }: { shipmentId: string; role: S
         anchor.click();
         setTimeout(() => URL.revokeObjectURL(url), 1_000);
       },
-      onError: (failure) => setDownloadError(failure instanceof Error ? failure.message : "Could not download the photo."),
+      onError: (failure) => setDownloadError(errorMessage(failure, "Could not download the photo.")),
     });
   }
 
@@ -117,11 +81,7 @@ export function ShipmentPage({ shipmentId, role }: { shipmentId: string; role: S
     });
   }
 
-  if (!view) return error ? <div className="panel grid justify-items-start gap-4 p-6">
-    <h1 className="text-lg font-semibold">This shipment did not load</h1>
-    <Notice>{error}</Notice>
-    <Button variant="outline" onClick={() => { setError(""); refresh(); }}>Try again</Button>
-  </div> : <ShipmentSkeleton />;
+  if (!view) return error ? <LoadFailure title="This shipment did not open" message={error} retry={() => { setError(""); refresh(); }} /> : <ShipmentSkeleton />;
 
   const { shipment, checkpoints, invoice, carrier } = view;
   const { load } = shipment;
@@ -130,7 +90,7 @@ export function ShipmentPage({ shipmentId, role }: { shipmentId: string; role: S
   return <ShipmentView shipment={shipment} checkpoints={checkpoints} back={{ href: `/${role}/shipments`, label: "All shipments" }}
     notice={error && <Notice className="mt-5">{error}</Notice>}
     facts={<>
-      <Fact label="Load"><Link href={`/${role}/loads/${load.id}`} className="rounded-sm text-cobalt-deep hover:text-cobalt"><ShortId id={load.id} /></Link></Fact>
+      <Fact label="Load"><Link href={`/${role}/loads/${load.id}`} className="rounded-sm text-cobalt-deep hover:text-cobalt">View load</Link></Fact>
       {carrier && <Fact label="Carrier">{carrier}</Fact>}
       {invoice && <Fact label="Invoice"><span className="flex items-center gap-2.5">{formatRate(invoice.totalCents)}<StatusBadge live status={invoice.status} className="-my-1" /></span></Fact>}
     </>}>

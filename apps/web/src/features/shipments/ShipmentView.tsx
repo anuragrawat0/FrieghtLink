@@ -1,7 +1,6 @@
 "use client";
 
 import { Check, Copy } from "lucide-react";
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { Skeleton } from "../../components/ui/skeleton";
@@ -10,10 +9,9 @@ import { cn } from "../../lib/utils";
 import { formatRate } from "../bids/types";
 import { Lane, LocalTime, ShortId, StatusBadge } from "../ui/presentation";
 import { deadlineMargin, journey } from "./journey";
+import { LiveMap } from "./LiveMap";
 import { ShipmentTimeline, type PlaceName } from "./ShipmentTimeline";
 import { shipmentStatus, type Checkpoint, type ShipmentDetail } from "./types";
-
-const ShipmentMap = dynamic(() => import("./ShipmentMap"), { ssr: false, loading: () => <Skeleton className="absolute inset-0 rounded-none" /> });
 
 // The columns size themselves from the space they get, not from the window, so the view also fits inside the landing page.
 const columns = "mt-6 flex flex-wrap items-stretch gap-5";
@@ -78,7 +76,6 @@ export function ShipmentView({ shipment, checkpoints, back, facts, children, not
 }) {
   const { load } = shipment;
   const [Title, Subtitle] = back ? ["h1", "h2"] as const : ["h3", "h4"] as const;
-  const trail = checkpoints.flatMap(({ latitude, longitude }): [number, number][] => latitude === null || longitude === null ? [] : [[latitude, longitude]]);
 
   return <div className="tabular-nums">
     <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
@@ -94,10 +91,7 @@ export function ShipmentView({ shipment, checkpoints, back, facts, children, not
 
     <div className={columns}>
       <section aria-label="Live map" className={cn("panel flex flex-col overflow-hidden", wide)}>
-        <div className={mapBox}>
-          <ShipmentMap className="absolute inset-0" pickup={[load.pickupLat, load.pickupLng]} delivery={[load.deliveryLat, load.deliveryLng]}
-            trail={trail} arrived={shipment.deliveryArrivedAt !== null} labels={{ pickup: load.pickupCity, delivery: load.deliveryCity }} />
-        </div>
+        <div className={mapBox}><LiveMap shipment={shipment} checkpoints={checkpoints} /></div>
         <dl className="flex flex-wrap gap-x-10 gap-y-4 px-6 py-5">
           <Fact label="Pickup ready"><LocalTime value={load.pickupReadyAt} /></Fact>
           <Fact label="Deliver by"><LocalTime value={load.deliveryBy} /></Fact>

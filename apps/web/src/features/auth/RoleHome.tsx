@@ -12,12 +12,12 @@ import { Notice } from "../ui/presentation";
 import { AppShell } from "./AppShell";
 import { endSession, rolePages, type Role, type User } from "./session";
 
-// Screens rebuilt on the design system. The rest keep their plain markup inside .legacy for now.
-const rebuiltScreens = [/\/shipments\/[^/]+$/];
+// Screens that still use plain markup. Remove each one here when it is rebuilt, and delete legacy.css with the last.
+const plainScreens = /^\/admin(\/(carriers|invoices|payout-statements).*)?$|^\/carrier$|^\/(shipper|carrier)\/(invoices|payout-statements)/;
 
 function Screen({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  return rebuiltScreens.some((screen) => screen.test(pathname)) ? children : <div className="legacy">{children}</div>;
+  return plainScreens.test(pathname) ? <div className="legacy">{children}</div> : children;
 }
 
 export function RoleHome({ role, children }: { role: Role; children?: ReactNode }) {
@@ -48,7 +48,7 @@ export function RoleHome({ role, children }: { role: Role; children?: ReactNode 
         onSuccess: ({ data }) => {
           if (getAccessToken() !== token) return;
           if (data.role !== role) {
-            router.replace(rolePages[data.role].path);
+            router.replace(rolePages[data.role].home);
             return;
           }
           setError("");

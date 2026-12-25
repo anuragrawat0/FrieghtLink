@@ -1,12 +1,45 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Button } from "../../components/ui/button";
 import { cn } from "../../lib/utils";
+import { formatRate } from "../bids/types";
 import { AnimatedBeam } from "./effects/animated-beam";
 
 const card = "min-w-0 rounded-xl bg-surface shadow-hover";
 const updates = ["Arrived at pickup", "Picked up", "Arrived at delivery", "Delivered"];
+
+const freeMinutes = 120;
+const centsPerHour = 5_000;
+
+function duration(minutes: number) {
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ""}`;
+}
+
+/** The rule the API bills by: two free hours, then $50 an hour by the second, rounded up to the cent. */
+export function Detention() {
+  const id = useId();
+  const [minutes, setMinutes] = useState(150);
+  const billable = Math.max(0, minutes - freeMinutes);
+  const free = Math.min(minutes, freeMinutes);
+  const fee = formatRate(Math.ceil(billable * 60 * centsPerHour / 3_600));
+  // Short stays leave the rest of the bar empty.
+  const share = (part: number) => `${part / Math.max(minutes, 150) * 100}%`;
+  const bar = "flex items-center overflow-hidden rounded-[10px] whitespace-nowrap transition-[width] duration-180 ease-out motion-reduce:transition-none";
+  return <>
+    <div className="mb-3.5 flex items-baseline justify-between gap-4 tabular-nums">
+      <label htmlFor={id} className="text-md font-medium">{duration(minutes)} at the dock</label>
+      <output htmlFor={id} className="text-[2rem] leading-normal font-semibold tracking-[-0.035em]">{fee}</output>
+    </div>
+    <div aria-hidden="true" className="flex h-16 gap-1 text-[1rem]">
+      <div className={cn(bar, "bg-rail text-ink-soft")} style={{ width: share(free) }}>{minutes >= 45 && <span className="pl-5">{duration(free)} free</span>}</div>
+      <div className={cn(bar, "justify-center bg-cobalt text-surface")} style={{ width: share(billable) }}>{billable >= 30 && duration(billable)}</div>
+    </div>
+    <input id={id} type="range" min={0} max={360} step={5} value={minutes} aria-valuetext={`${duration(minutes)}, fee ${fee}`} onChange={(event) => setMinutes(Number(event.target.value))}
+      className="mt-1.5 block h-11 w-full accent-cobalt outline-offset-4" />
+  </>;
+}
 
 /** One press, two screens. */
 export function SharedUpdate() {

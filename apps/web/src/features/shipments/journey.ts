@@ -1,23 +1,14 @@
-import type { Load } from "../loads/LoadForm";
+import type { Load } from "../loads/types";
+import { distanceKm, type Point } from "../loads/distance";
 import type { Checkpoint, ShipmentDetail } from "./types";
-
-type Point = readonly [latitude: number, longitude: number];
-
-/** Straight-line kilometres, with the same earth radius the API uses for the ETA. */
-function distance([fromLat, fromLng]: Point, [toLat, toLng]: Point) {
-  const radians = Math.PI / 180;
-  const a = Math.sin((toLat - fromLat) * radians / 2) ** 2 +
-    Math.cos(fromLat * radians) * Math.cos(toLat * radians) * Math.sin((toLng - fromLng) * radians / 2) ** 2;
-  return 2 * 6_371 * Math.asin(Math.sqrt(Math.min(1, a)));
-}
 
 export function journey(load: Load, checkpoints: Checkpoint[], arrived: boolean) {
   const pickup: Point = [load.pickupLat, load.pickupLng];
   const delivery: Point = [load.deliveryLat, load.deliveryLng];
   const latest = checkpoints.findLast(({ kind }) => kind === "GPS");
-  const total = distance(pickup, delivery);
+  const total = distanceKm(pickup, delivery);
   const position: Point = latest && latest.latitude !== null && latest.longitude !== null ? [latest.latitude, latest.longitude] : pickup;
-  const left = arrived ? 0 : Math.min(total, distance(position, delivery));
+  const left = arrived ? 0 : Math.min(total, distanceKm(position, delivery));
   return { total: Math.round(total), left: Math.round(left), done: Math.round(total) - Math.round(left), share: total ? 1 - left / total : 1 };
 }
 

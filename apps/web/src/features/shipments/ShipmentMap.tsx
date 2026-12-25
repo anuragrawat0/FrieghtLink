@@ -35,15 +35,15 @@ function pathUpTo(points: LatLngTuple[], marks: number[], distance: number): Lat
   return [...points.slice(0, next), [from[0] + (to[0] - from[0]) * share, from[1] + (to[1] - from[1]) * share]];
 }
 
-export default function ShipmentMap({ pickup, delivery, trail, arrived, labels, className }: {
-  pickup: LatLngTuple; delivery: LatLngTuple; trail: LatLngTuple[]; arrived: boolean; labels: { pickup: string; delivery: string }; className?: string;
+export default function ShipmentMap({ pickup, delivery, trail, arrived, cities, still: tile = false, className }: {
+  pickup: LatLngTuple; delivery: LatLngTuple; trail: LatLngTuple[]; arrived: boolean; cities: { pickup: string; delivery: string }; still?: boolean; className?: string;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const layers = useRef<Layers>(null);
   const travelled = useRef<number>(null);
   const [pickupLat, pickupLng] = pickup;
   const [deliveryLat, deliveryLng] = delivery;
-  const { pickup: pickupLabel, delivery: deliveryLabel } = labels;
+  const { pickup: pickupCity, delivery: deliveryCity } = cities;
   // Refetches return equal points in new arrays. Compare by value so only a real position moves the truck.
   const path = JSON.stringify([pickup, ...trail, ...(arrived ? [delivery] : [])]);
 
@@ -54,21 +54,24 @@ export default function ShipmentMap({ pickup, delivery, trail, arrived, labels, 
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     // Page scrolling wins until the map is clicked, and one finger scrolls the page on touch screens.
     const map = L.map(element, {
-      zoomControl: false, zoomSnap: 0.25, scrollWheelZoom: false, dragging: !L.Browser.mobile, zoomAnimation: !calm, fadeAnimation: !calm,
+      zoomControl: false, zoomSnap: 0.25, scrollWheelZoom: false, dragging: !tile && !L.Browser.mobile,
+      keyboard: !tile, doubleClickZoom: !tile, boxZoom: !tile, touchZoom: !tile, zoomAnimation: !calm, fadeAnimation: !calm,
     });
-    L.control.zoom({ position: "bottomleft" }).addTo(map);
+    if (!tile) L.control.zoom({ position: "bottomleft" }).addTo(map);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).addTo(map);
-    map.on("click focus", () => map.scrollWheelZoom.enable()).on("blur mouseout", () => map.scrollWheelZoom.disable());
+    if (!tile) map.on("click focus", () => map.scrollWheelZoom.enable()).on("blur mouseout", () => map.scrollWheelZoom.disable());
 
     const ahead = L.polyline([], { ...still, className: "stroke-route-ahead", weight: 3, dashArray: "1 8" }).addTo(map);
     const casing = L.polyline([], { ...still, className: "stroke-surface", weight: 8 }).addTo(map);
     const trailLine = L.polyline([], { ...still, className: "stroke-cobalt", weight: 4.5 }).addTo(map);
     const positions = L.layerGroup().addTo(map);
     const label: L.TooltipOptions = { permanent: true, direction: "bottom", offset: [0, 9], className: "map-label" };
-    L.marker(start, { icon: pickupIcon, alt: `Pickup, ${pickupLabel}`, keyboard: false }).addTo(map).bindTooltip(pickupLabel, label);
-    L.marker(end, { icon: deliveryIcon, alt: `Delivery, ${deliveryLabel}`, keyboard: false }).addTo(map).bindTooltip(deliveryLabel, label);
+    const from = L.marker(start, { icon: pickupIcon, alt: `Pickup, ${pickupCity}`, keyboard: false }).addTo(map);
+    const to = L.marker(end, { icon: deliveryIcon, alt: `Delivery, ${deliveryCity}`, keyboard: false }).addTo(map);
+    // The map tiles already name the cities.
+    if (!tile) { from.bindTooltip("Pickup", label); to.bindTooltip("Delivery", label); }
     const truck = L.marker(start, { icon: truckIcon, alt: "Latest position", keyboard: false, zIndexOffset: 1_000 }).addTo(map);
 
     // The map refits when its width changes, until someone moves it themselves.
@@ -78,7 +81,7 @@ export default function ShipmentMap({ pickup, delivery, trail, arrived, labels, 
       if (moved) return;
       const side = Math.min(96, element.clientWidth * 0.15);
       fitting = true;
-      map.fitBounds([start, end], { paddingTopLeft: [side, 56], paddingBottomRight: [side, 72], maxZoom: 12, animate: false });
+      map.fitBounds([start, end], { paddingTopLeft: [side, tile ? 32 : 56], paddingBottomRight: [side, tile ? 36 : 72], maxZoom: 12, animate: false });
       fitting = false;
     };
     fit();
@@ -93,7 +96,7 @@ export default function ShipmentMap({ pickup, delivery, trail, arrived, labels, 
     layers.current = { casing, trail: trailLine, ahead, positions, truck };
     travelled.current = null;
     return () => { resize.disconnect(); map.remove(); layers.current = null; };
-  }, [pickupLat, pickupLng, deliveryLat, deliveryLng, pickupLabel, deliveryLabel]);
+  }, [pickupLat, pickupLng, deliveryLat, deliveryLng, pickupCity, deliveryCity, tile]);
 
   useEffect(() => {
     const points: LatLngTuple[] = JSON.parse(path);
@@ -120,8 +123,8 @@ export default function ShipmentMap({ pickup, delivery, trail, arrived, labels, 
     }
     const drive = animate(from, total, { ...travel, onUpdate: draw });
     return () => drive.stop();
-  }, [path, pickupLat, pickupLng, deliveryLat, deliveryLng, pickupLabel, deliveryLabel]);
+  }, [path, pickupLat, pickupLng, deliveryLat, deliveryLng, pickupCity, deliveryCity, tile]);
 
-  return <div ref={container} role="region" aria-label="Shipment map"
+  return <div ref={container} role="region" aria-label={`Map of the route from ${pickupCity} to ${deliveryCity}`}
     className={cn("isolate [&_.leaflet-tile-pane]:brightness-[1.12] [&_.leaflet-tile-pane]:contrast-[0.82] [&_.leaflet-tile-pane]:grayscale", className)} />;
 }

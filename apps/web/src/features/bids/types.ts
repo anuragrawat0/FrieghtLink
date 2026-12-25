@@ -26,3 +26,19 @@ export type BidDetail = Bid & { offers: Offer[] };
 export function formatRate(amountCents: number) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(amountCents / 100);
 }
+
+export const offerLimits = { min: 50, max: 90_000_000 };
+
+/** Reads "1,050" or "1050.50" as cents. Anything else, or outside the allowed range, is undefined. */
+export function parseAmount(text: string) {
+  const digits = text.trim().replace(/^\$/, "");
+  if (!/^(\d+|\d{1,3}(,\d{3})+)(\.\d{1,2})?$/.test(digits)) return undefined;
+  const cents = Math.round(Number(digits.replaceAll(",", "")) * 100);
+  return cents >= offerLimits.min && cents <= offerLimits.max ? cents : undefined;
+}
+
+/** The carrier has answered the shipper's price with the same price. The shipper still has to confirm. */
+export function isAgreed({ status, offers }: BidDetail) {
+  const [previous, last] = offers.slice(-2);
+  return status === "ACTIVE" && last?.authorRole === "CARRIER" && previous.authorRole === "SHIPPER" && last.amountCents === previous.amountCents;
+}

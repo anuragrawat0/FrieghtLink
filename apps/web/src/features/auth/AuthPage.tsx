@@ -5,20 +5,20 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type ComponentProps, type FormEvent } from "react";
 import { Input } from "../../components/ui/input";
-import { Label } from "../../components/ui/label";
 import { ApiError } from "../../lib/api";
 import { setAccessToken } from "../../lib/session";
 import { disconnectSocket } from "../../lib/socket";
 import { useRequestScope } from "../../lib/use-request-scope";
 import { ActionButton, useActionPhase } from "../ui/action-button";
+import { Field } from "../ui/field";
 import { swap } from "../ui/motion";
 import { Notice } from "../ui/presentation";
 import { AuthLayout } from "./AuthLayout";
 import { rolePages, type Auth } from "./session";
 
 export type AccountRole = "SHIPPER" | "CARRIER";
-type Field = "displayName" | "email" | "password" | "role";
-type Errors = Partial<Record<Field, string>>;
+type FieldName = "displayName" | "email" | "password" | "role";
+type Errors = Partial<Record<FieldName, string>>;
 
 const roles: { value: AccountRole; title: string; description: string; steps: string[] }[] = [
   {
@@ -33,7 +33,7 @@ const roles: { value: AccountRole; title: string; description: string; steps: st
   },
 ];
 
-function validate(field: Field, value: string, register: boolean): string | undefined {
+function validate(field: FieldName, value: string, register: boolean): string | undefined {
   if (field === "email") {
     if (!value.trim()) return "Enter your email address.";
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()) ? undefined : "Check the address. It should look like name@company.com.";
@@ -50,14 +50,8 @@ function validate(field: Field, value: string, register: boolean): string | unde
   return value ? undefined : "Choose how you will use FreightLink.";
 }
 
-function FormField({ label, hint, error, ...props }: ComponentProps<typeof Input> & { name: Field; label: string; hint?: string; error?: string }) {
-  const noteId = `${props.name}-note`;
-  const note = error ?? hint;
-  return <div className="grid gap-1.5">
-    <Label htmlFor={props.name}>{label}</Label>
-    <Input id={props.name} aria-invalid={Boolean(error)} aria-describedby={note ? noteId : undefined} {...props} />
-    {note && <p id={noteId} className={error ? "text-sm text-bad" : "text-sm text-ink-muted"}>{note}</p>}
-  </div>;
+function FormField({ label, hint, error, ...props }: ComponentProps<typeof Input> & { name: FieldName; label: string; hint?: string; error?: string }) {
+  return <Field label={label} hint={hint} error={error}>{(control) => <Input {...control} {...props} />}</Field>;
 }
 
 export function AuthPage({ mode, initialRole }: { mode: "register" | "login"; initialRole?: AccountRole }) {
@@ -69,22 +63,22 @@ export function AuthPage({ mode, initialRole }: { mode: "register" | "login"; in
   const [role, setRole] = useState(initialRole);
   const { json } = useRequestScope();
   const register = mode === "register";
-  const fieldNames: Field[] = register ? ["role", "displayName", "email", "password"] : ["email", "password"];
+  const fieldNames: FieldName[] = register ? ["role", "displayName", "email", "password"] : ["email", "password"];
   const explained = roles.find(({ value }) => value === role) ?? roles[0];
 
-  function check(field: Field, value: string) {
+  function check(field: FieldName, value: string) {
     setErrors((current) => ({ ...current, [field]: validate(field, value, register) }));
   }
 
   // Check a field when it is left. Once it shows an error, recheck on every keystroke so it clears immediately.
-  const checks = (field: Field) => ({
+  const checks = (field: FieldName) => ({
     name: field,
     error: errors[field],
     onBlur: (event: { target: HTMLInputElement }) => { if (event.target.value) check(field, event.target.value); },
     onChange: (event: { target: HTMLInputElement }) => { if (errors[field]) check(field, event.target.value); },
   });
 
-  function focusField(field: Field) {
+  function focusField(field: FieldName) {
     const control = form.current?.elements.namedItem(field);
     (control instanceof RadioNodeList ? control[0] as HTMLInputElement : control as HTMLInputElement | null)?.focus();
   }
@@ -110,7 +104,8 @@ export function AuthPage({ mode, initialRole }: { mode: "register" | "login"; in
         setPhase("done");
         disconnectSocket();
         setAccessToken(data.accessToken);
-        router.replace(rolePages[data.user.role].path);
+        // A new carrier starts with its profile. Nothing else is open to it yet.
+        router.replace(register ? rolePages[data.user.role].path : rolePages[data.user.role].home);
       },
       onError: (failure) => {
         setPhase("idle");
@@ -145,7 +140,7 @@ export function AuthPage({ mode, initialRole }: { mode: "register" | "login"; in
 
     <form ref={form} method="post" noValidate onSubmit={submit} aria-busy={phase === "busy"} className="mt-8 grid gap-5">
       {register && <fieldset aria-describedby={errors.role ? "role-note" : undefined}>
-        <legend className="mb-1.5 font-medium">Account type</legend>
+        <legend className="mb-1.75 text-sm font-medium">Account type</legend>
         <div className="grid gap-2 sm:grid-cols-2">
           {roles.map(({ value, title, description }) => <label key={value}
             className="relative block rounded-lg border border-line-control p-3.5 outline-offset-2 outline-ring hover:bg-raised has-checked:border-cobalt has-checked:bg-cobalt-soft has-focus-visible:outline-2">
@@ -163,7 +158,7 @@ export function AuthPage({ mode, initialRole }: { mode: "register" | "login"; in
       <FormField label="Password" type="password" autoComplete={register ? "new-password" : "current-password"}
         hint={register ? "12 to 128 characters." : undefined} {...checks("password")} />
       {error && <Notice>{error}</Notice>}
-      <ActionButton type="submit" phase={phase}>{register ? "Create account" : "Sign in"}</ActionButton>
+      <ActionButton type="submit" phase={phase} busyLabel={register ? "Creating account" : "Signing in"} doneLabel={register ? "Account created" : "Signed in"}>{register ? "Create account" : "Sign in"}</ActionButton>
     </form>
   </AuthLayout></MotionConfig>;
 }

@@ -8,9 +8,9 @@
 @custom-variant data-closed {
   &:where([data-state="closed"]) { @slot; }
 }
-/* The landing story pins only when there is room for it and motion is welcome. */
+/* The landing story pins only with room for it, a pointer to drag with and motion allowed. Touch and reduced motion tap instead. */
 @custom-variant pinned {
-  @media (min-width: 64rem) and (min-height: 40rem) and (prefers-reduced-motion: no-preference) { @slot; }
+  @media (min-width: 64rem) and (min-height: 40rem) and (pointer: fine) and (prefers-reduced-motion: no-preference) { @slot; }
 }
 
 :root {
@@ -67,6 +67,30 @@
   --elevation-hover: 0 1px 2px rgb(11 15 20 / 0.05), 0 8px 20px rgb(11 15 20 / 0.07);
   --elevation-overlay: 0 1px 2px rgb(11 15 20 / 0.05), 0 8px 20px rgb(11 15 20 / 0.06), 0 24px 48px rgb(11 15 20 / 0.1);
   --elevation-night: 0 2px 4px rgb(0 0 0 / 0.2), 0 24px 48px rgb(0 0 0 / 0.4);
+
+  --elevation-popover: 0 0 0 1px #d9dee5, 0 8px 20px rgb(11 15 20 / 0.08), 0 24px 48px rgb(11 15 20 / 0.14);
+
+  /* Controls, from Controls.dc.html */
+  --corner-button: 10px;
+  --face-primary: linear-gradient(#1c232c, #0b0f14);
+  --face-primary-hover: linear-gradient(#2c3541, #171c24);
+  --face-secondary: linear-gradient(#ffffff, #f6f7f9);
+  --face-destructive: linear-gradient(#c9362b, #a8231a);
+  --face-destructive-hover: linear-gradient(#d5473c, #b32a20);
+  --face-done: linear-gradient(#17904f, #0b6b3a);
+  --face-light: linear-gradient(#ffffff, #e9edf2);
+  --edge-primary: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 1px 2px rgb(11 15 20 / 0.24), 0 4px 12px rgb(11 15 20 / 0.12);
+  --edge-secondary: 0 0 0 1px #d3d9e1, 0 1px 2px rgb(11 15 20 / 0.07);
+  --edge-secondary-hover: 0 0 0 1px #aeb8c5, 0 2px 6px rgb(11 15 20 / 0.1);
+  --edge-destructive: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 0 0 1px #9b1c12, 0 1px 2px rgb(11 15 20 / 0.2);
+  --edge-done: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 0 0 1px #0b6b3a;
+  --edge-light: inset 0 -1px 0 rgb(11 15 20 / 0.14), 0 8px 24px rgb(0 0 0 / 0.35);
+  --edge-night: inset 0 1px 0 rgb(255 255 255 / 0.14), 0 0 0 1px rgb(255 255 255 / 0.16);
+  --edge-field: 0 0 0 1px #c3cbd6, 0 1px 2px rgb(11 15 20 / 0.05);
+  --edge-field-hover: 0 0 0 1px #aeb8c5, 0 2px 6px rgb(11 15 20 / 0.1);
+  --option: #f1f4f8; /* the option under the pointer or the keyboard */
+  --disabled-ink: #6b7686;
+  --today: #a9b6c6;
 
   /* Anything that travels along a route: truck, trail, progress */
   --ease-travel: cubic-bezier(0.3, 0, 0.2, 1);
@@ -151,7 +175,12 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
+  --color-option: var(--option);
+  --color-disabled-ink: var(--disabled-ink);
+  --color-today: var(--today);
+
   --radius-md: 6px;
+  --radius-button: var(--corner-button);
   --radius-lg: var(--radius-control);
   --radius-xl: var(--radius-card);
   --radius-2xl: var(--radius-panel);
@@ -159,6 +188,9 @@
   --shadow-hover: var(--elevation-hover);
   --shadow-overlay: var(--elevation-overlay);
   --shadow-night: var(--elevation-night);
+  --shadow-popover: var(--elevation-popover);
+  --shadow-field: var(--edge-field);
+  --shadow-field-hover: var(--edge-field-hover);
 
   /* 13 / 14 / 15 / 17 / 22 / 28 / 40 */
   --text-xs: 0.8125rem;
@@ -187,6 +219,12 @@
   --animate-rise: rise 280ms ease-out;
   @keyframes rise {
     from { opacity: 0; transform: translateY(12px); }
+  }
+  /* A route drawing itself in. Paths use pathLength={1}. */
+  --animate-draw: draw 700ms cubic-bezier(0.3, 0, 0.2, 1) backwards;
+  @keyframes draw {
+    from { stroke-dashoffset: 1; }
+    to { stroke-dashoffset: 0; }
   }
 }
 
@@ -218,6 +256,49 @@
   margin-inline: auto;
   max-width: 80rem;
   padding-inline: clamp(1.25rem, 5vw, 5rem);
+}
+
+/* Button faces. Gradients cannot transition, so only the shadow and the press do. */
+@utility face-primary {
+  background: var(--face-primary); box-shadow: var(--edge-primary); color: var(--surface);
+  &:hover { background: var(--face-primary-hover); }
+}
+@utility face-secondary {
+  background: var(--face-secondary); box-shadow: var(--edge-secondary); color: var(--ink);
+  &:hover, &[aria-expanded="true"] { background: var(--surface); box-shadow: var(--edge-secondary-hover); }
+}
+@utility face-destructive {
+  background: var(--face-destructive); box-shadow: var(--edge-destructive); color: var(--surface);
+  &:hover { background: var(--face-destructive-hover); }
+}
+@utility face-done { background: var(--face-done); box-shadow: var(--edge-done); color: var(--surface); }
+@utility face-light {
+  background: var(--face-light); box-shadow: var(--edge-light); color: var(--ink);
+  &:hover { background: var(--surface); }
+}
+@utility face-night {
+  background: rgb(255 255 255 / 0.07); box-shadow: var(--edge-night); color: var(--night-text);
+  &:hover { background: var(--night-fill-hover); }
+}
+
+/* Every text field, picker button and select trigger. */
+@utility field {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.875rem;
+  padding-inline: 0.875rem;
+  border-radius: var(--corner-button);
+  background: var(--surface);
+  box-shadow: var(--edge-field);
+  color: var(--ink);
+  font-size: 0.9375rem;
+  text-align: left;
+  &::placeholder { color: var(--ink-muted); }
+  &:is(button):hover { box-shadow: var(--edge-field-hover); }
+  &[aria-invalid="true"] { box-shadow: 0 0 0 1.5px var(--bad); }
+  &:disabled, &[data-disabled] { background: var(--canvas); color: var(--ink-muted); box-shadow: 0 0 0 1px var(--line); }
+  /* 16px stops iOS from zooming into the field. */
+  @media (max-width: 40rem) { font-size: 1rem; }
 }
 
 @utility panel {

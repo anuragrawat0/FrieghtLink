@@ -2,15 +2,16 @@
 
 import { Menu } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Button } from "../../components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "../../components/ui/sheet";
 import { connectSocket } from "../../lib/socket";
 import { useRequestScope } from "../../lib/use-request-scope";
 import { Brand } from "../ui/brand";
-import { endSession, rolePages, type Role, type User } from "./session";
+import { rolePages, type Role, type User } from "./session";
 import { Sidebar } from "./Sidebar";
+import { SignOutDialog } from "./SignOutDialog";
 
 type Verification = "DRAFT" | "PENDING" | "APPROVED" | "REJECTED";
 const verificationWords: Record<Verification, string> = { DRAFT: "not verified", PENDING: "in review", APPROVED: "approved", REJECTED: "not approved" };
@@ -63,14 +64,14 @@ function ConnectionState() {
 
 export function AppShell({ role, user, children }: { role: Role; user?: User; children?: ReactNode }) {
   const pathname = usePathname();
-  const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const verification = useVerification(user);
   const { title } = rolePages[role];
   const sidebar = {
     role, pathname,
     account: user && { name: user.displayName, title: `${user.displayName}, ${user.email}`, detail: verification ? `${title}, ${verificationWords[verification]}` : title },
-    onSignOut: () => { endSession(); router.replace("/login"); },
+    onSignOut: () => setSigningOut(true),
   };
 
   return <div className="lg:grid lg:min-h-dvh lg:grid-cols-[15rem_minmax(0,1fr)]">
@@ -87,9 +88,10 @@ export function AppShell({ role, user, children }: { role: Role; user?: User; ch
           <Sidebar {...sidebar} pillId="nav-pill-sheet" onNavigate={() => setMenuOpen(false)} />
         </SheetContent>
       </Sheet>
-      <Link href={rolePages[role].path} aria-label={`FreightLink, ${title} home`} className="flex rounded-lg"><Brand /></Link>
+      <Link href={rolePages[role].home} aria-label={`FreightLink, ${title} home`} className="flex rounded-lg"><Brand /></Link>
       <span className="ml-auto pr-1">{user && <ConnectionState />}</span>
     </header>
     <main id="content" tabIndex={-1} className="mx-auto w-full max-w-[96rem] min-w-0 p-[clamp(1.25rem,2.4vw,2rem)] outline-none">{children}</main>
+    <SignOutDialog open={signingOut} onOpenChange={setSigningOut} account={sidebar.account} />
   </div>;
 }

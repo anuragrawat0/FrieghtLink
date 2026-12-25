@@ -1,5 +1,5 @@
 import { cn } from "../../lib/utils";
-import dots from "./images/us-dots.svg";
+import dots from "../ui/us-dots.svg";
 
 const lane = "M713 606Q930 380 1235 303";
 const otherLanes = ["M525 382Q720 280 923 317", "M751 699Q900 660 1026 558", "M525 382Q640 460 713 606", "M923 317Q1100 210 1287 238"];

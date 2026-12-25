@@ -1,4 +1,4 @@
-import type { Load } from "../loads/LoadForm";
+import type { Load } from "../loads/types";
 
 export type ShipmentRole = "shipper" | "carrier";
 export type Shipment = {

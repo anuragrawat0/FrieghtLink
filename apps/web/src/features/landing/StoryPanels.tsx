@@ -18,7 +18,7 @@ function Post() {
       </svg>
       <div className="flex flex-col justify-between"><Stop city="Chicago, IL" time="Ready Dec 23, 8:00 AM" /><Stop city="Columbus, OH" time="Deliver by Dec 23, 6:00 PM" /></div>
     </div>
-    <Button size="sm" className="mt-6 w-full">Create and publish</Button>
+    <Button className="mt-6 w-full">Create and publish</Button>
   </div>;
 }
 
@@ -38,7 +38,7 @@ function Bid() {
     <Offer tone="them" from="North Ridge Freight" amount="$1,200.00" />
     <Offer tone="you" from="Your counteroffer" amount="$1,100.00" />
     <Offer tone="agreed" from="Carrier agreed" amount="$1,100.00" />
-    <Button size="sm" className="mt-2">Carrier agreed — Accept</Button>
+    <Button className="mt-2">Carrier agreed — Accept</Button>
   </div>;
 }
 
