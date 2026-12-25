@@ -14,6 +14,7 @@ export type Shipment = {
 };
 
 export type ShipmentDetail = Shipment & {
+  acceptedRevision: number;
   load: Load;
   proofOfDelivery: { mimeType: "image/jpeg" | "image/png" } | null;
   invoiceId: string | null;

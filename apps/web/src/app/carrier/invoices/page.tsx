@@ -1,5 +1,5 @@
-import { InvoiceList } from "../../../features/billing/BillingPages";
+import { InvoicesPage } from "../../../features/billing/BillingLists";
 
 export default function CarrierInvoices() {
-  return <InvoiceList role="carrier" />;
+  return <InvoicesPage role="carrier" />;
 }

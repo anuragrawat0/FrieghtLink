@@ -53,15 +53,15 @@ export function OfferForm({ accept, label, submitLabel, phase, active, onAccept,
 
   return <form noValidate onSubmit={submit} aria-busy={busy}>
     <div className="flex flex-wrap items-end gap-3">
-      {accept && <ActionButton className="flex-[1.4_1_15rem]" phase={active === "accept" ? phase : "idle"} disabled={busy} busyLabel="Sending" doneLabel="Sent" onClick={onAccept}>{accept}</ActionButton>}
-      <Field label={label} className="flex-[1_1_9.5rem]">
+      {accept && <ActionButton className="min-h-11.5 flex-[1.4_1_13rem]" phase={active === "accept" ? phase : "idle"} disabled={busy} busyLabel="Sending" doneLabel="Sent" onClick={onAccept}>{accept}</ActionButton>}
+      <Field label={label} className="flex-[1_1_8.5rem]">
         {(control) => <div className="relative">
           <span aria-hidden="true" className="pointer-events-none absolute top-3 left-3.5 text-ink-muted">$</span>
           <Input {...control} aria-invalid={invalid} aria-describedby={invalid ? "offer-error" : undefined} inputMode="decimal" autoComplete="off" className="pl-7.5" disabled={busy} value={text}
             onChange={(event) => { setText(event.target.value); if (invalid) setInvalid(parseAmount(event.target.value) === undefined); }} />
         </div>}
       </Field>
-      <ActionButton type="submit" variant={accept ? "outline" : "default"} className="flex-[1_1_10rem]" phase={active === "offer" ? phase : "idle"} disabled={busy} busyLabel="Sending" doneLabel="Sent">{submitLabel}</ActionButton>
+      <ActionButton type="submit" variant={accept ? "outline" : "default"} className="min-h-11.5 flex-[1_1_9.5rem]" phase={active === "offer" ? phase : "idle"} disabled={busy} busyLabel="Sending" doneLabel="Sent">{submitLabel}</ActionButton>
     </div>
     {invalid && <p id="offer-error" className="mt-2.5 text-sm text-bad">Enter an amount from $0.50 to $900,000.00.</p>}
     {note && <p className="mt-2.5 text-sm text-ink-muted">{note}</p>}

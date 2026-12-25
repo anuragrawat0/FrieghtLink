@@ -27,7 +27,7 @@ export function ActionButton({ phase = "idle", busyLabel, doneLabel, disabled, c
   // Every label sits in the same grid cell, so the button is as wide as its longest one and never jumps.
   const label = (when: ActionPhase, content: ReactNode) =>
     <span className={cn("col-start-1 row-start-1 inline-flex items-center justify-center gap-2.25", phase !== when && "invisible")}>{content}</span>;
-  return <Button disabled={disabled || phase === "busy"} aria-busy={phase === "busy"} className={cn(phase === "done" && "face-done hover:bg-(image:--face-done)", className)} {...props}>
+  return <Button disabled={disabled || phase === "busy"} aria-busy={phase === "busy"} className={cn(phase === "done" && "bg-good text-surface inset-ring-0 hover:bg-good", className)} {...props}>
     <span className="grid">
       {label("idle", children)}
       {label("busy", <><LoaderCircle className="motion-safe:animate-spin" strokeWidth={2.6} aria-hidden="true" />{busyLabel ?? children}</>)}

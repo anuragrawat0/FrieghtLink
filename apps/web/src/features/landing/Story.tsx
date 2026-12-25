@@ -91,7 +91,7 @@ export function Story() {
   const { Panel } = storySteps[active];
   return <section ref={section} id="how" aria-labelledby="how-heading" className="bg-surface pinned:h-[500vh]">
     <div className="wrap py-[clamp(4rem,9vw,8rem)] pinned:sticky pinned:top-0 pinned:flex pinned:h-dvh pinned:flex-col pinned:justify-center pinned:py-0">
-      <h2 id="how-heading" className="text-section max-w-160 font-semibold text-balance">One load, four steps, both sides on the same page</h2>
+      <h2 id="how-heading" className="text-section max-w-160 font-medium text-balance">One load, four steps, both sides on the same page</h2>
       <div className="mt-14 flex flex-wrap items-stretch gap-x-16 gap-y-12 pinned:mt-[min(3.5rem,5vh)]">
         <div className="relative min-w-0 flex-[1_1_20rem]">
           <div aria-hidden="true" className="absolute top-14.25 left-4.75 h-85.5 w-0.5 bg-rail"><div ref={line} className="size-full origin-top scale-y-0 bg-cobalt" /></div>

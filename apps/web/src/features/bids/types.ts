@@ -37,6 +37,11 @@ export function parseAmount(text: string) {
   return cents >= offerLimits.min && cents <= offerLimits.max ? cents : undefined;
 }
 
+/** Agreeing takes at least three offers: a bid, a counteroffer and the carrier's answer. Only the full bid can tell. */
+export function mayBeAgreed({ status, currentRevision, currentOffer }: Bid) {
+  return status === "ACTIVE" && currentRevision >= 3 && currentOffer.authorRole === "CARRIER";
+}
+
 /** The carrier has answered the shipper's price with the same price. The shipper still has to confirm. */
 export function isAgreed({ status, offers }: BidDetail) {
   const [previous, last] = offers.slice(-2);

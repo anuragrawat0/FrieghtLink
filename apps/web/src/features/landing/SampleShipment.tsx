@@ -25,7 +25,7 @@ const milestone = (kind: Checkpoint["kind"], occurredAt: string): Checkpoint => 
 const position = ({ place, latitude, longitude, occurredAt }: (typeof positions)[number]): Checkpoint => ({ id: place, kind: "GPS", occurredAt, latitude, longitude });
 
 const shipment: ShipmentDetail = {
-  id: "bd01bac4-0000-4000-8000-000000000000", loadId: "sample", acceptedBidId: "sample", acceptedRateCents: 110_000, status: "IN_TRANSIT",
+  id: "bd01bac4-0000-4000-8000-000000000000", loadId: "sample", acceptedBidId: "sample", acceptedRevision: 3, acceptedRateCents: 110_000, status: "IN_TRANSIT",
   assignedAt: at(16, 15, -1), deliveryArrivedAt: null, deliveredAt: null, currentEtaAt: positions[2].eta, proofOfDelivery: null, invoiceId: null,
   load: {
     id: "sample", shipperId: "sample", status: "ASSIGNED", isSample: true, createdAt: at(12, 0, -2), updatedAt: at(12, 0, -2),

@@ -82,7 +82,7 @@ export function ShipmentView({ shipment, checkpoints, back, facts, children, not
       <div className="min-w-0">
         {back ? <Link href={back.href} className="rounded-sm text-sm font-medium text-cobalt-deep hover:text-cobalt">{back.label}</Link>
           : <p className="text-sm font-medium text-ink-muted">Sample shipment</p>}
-        <Title className="mt-1.5 text-xl font-semibold"><Lane lane={load} /></Title>
+        <Title className="mt-1.5 text-xl font-medium"><Lane lane={load} /></Title>
         <p className="mt-1.5 text-ink-muted [overflow-wrap:anywhere]">{load.description}</p>
       </div>
       <StatusBadge large live status={shipment.status} label={shipmentStatus[shipment.status]} />

@@ -41,7 +41,7 @@ export type AttentionItem = { key: string; icon: LucideIcon; title: ReactNode; d
 
 export function Attention({ items, empty }: { items: AttentionItem[]; empty: string }) {
   return <section className="panel flex min-w-0 flex-[1.6_1_30rem] flex-col">
-    <h2 className="px-6 pt-5.5 pb-4.5 text-md font-semibold">Needs your attention</h2>
+    <h2 className="px-6 pt-5.5 pb-4.5 text-md font-medium">Needs your attention</h2>
     {items.length ? <ul>{items.map(({ key, icon: Icon, title, detail, action, href, primary }) => <li key={key} className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-line-soft px-6 py-4.5">
       <span aria-hidden="true" className="grid size-10.5 shrink-0 place-items-center rounded-[10px] bg-cobalt-soft text-cobalt-deep"><Icon className="size-5" strokeWidth={1.9} /></span>
       <div className="min-w-0 flex-[1_1_13.75rem]"><p className="font-medium [overflow-wrap:anywhere]">{title}</p><p className="text-sm text-ink-muted [overflow-wrap:anywhere]">{detail}</p></div>
@@ -79,7 +79,7 @@ function LiveShipment({ id, role, onUpdate }: { id: string; role: ShipmentRole; 
     <div className="relative min-h-50 flex-1"><LiveMap still shipment={shipment} checkpoints={checkpoints} /></div>
     <div className="relative px-6 pt-4.5 pb-5.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Link href={`/${role}/shipments/${id}`} className="text-md font-semibold outline-offset-[-2px] after:absolute after:inset-0 hover:text-cobalt-deep">{load.pickupCity} to {load.deliveryCity}</Link>
+        <Link href={`/${role}/shipments/${id}`} className="text-md font-medium outline-offset-[-2px] after:absolute after:inset-0 hover:text-cobalt-deep">{load.pickupCity} to {load.deliveryCity}</Link>
         <StatusBadge status={shipment.status} label={shipmentStatus[shipment.status]} />
       </div>
       <p className="mt-1 text-sm text-ink-muted">{carrier ?? load.description}{deliveryArrivedAt ? ", at the delivery" : currentEtaAt && <>, arriving <LocalTime short value={currentEtaAt} /></>}</p>
@@ -97,7 +97,7 @@ export function LiveTile({ shipment, role, onUpdate, empty }: { shipment?: Shipm
 export function ListPanel({ title, href, link, children }: { title: string; href: string; link: string; children: ReactNode }) {
   return <section className="panel mt-5 overflow-hidden">
     <div className="flex items-center justify-between px-6 pt-5.5 pb-2.5">
-      <h2 className="text-md font-semibold">{title}</h2>
+      <h2 className="text-md font-medium">{title}</h2>
       <Link href={href} className="rounded-sm py-2 text-sm font-medium text-cobalt-deep hover:text-cobalt">{link}</Link>
     </div>
     {children}

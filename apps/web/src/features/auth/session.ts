@@ -5,7 +5,7 @@ import { disconnectSocket } from "../../lib/socket";
 export const rolePages = {
   SHIPPER: { path: "/shipper", home: "/shipper", title: "Shipper" },
   CARRIER: { path: "/carrier", home: "/carrier/overview", title: "Carrier" },
-  ADMIN: { path: "/admin", home: "/admin", title: "Admin" },
+  ADMIN: { path: "/admin", home: "/admin/analytics", title: "Admin" },
 } as const;
 
 export type Role = keyof typeof rolePages;

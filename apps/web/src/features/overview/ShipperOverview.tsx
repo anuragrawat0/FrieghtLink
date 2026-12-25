@@ -4,9 +4,9 @@ import { Check, MessageSquareText, ReceiptText } from "lucide-react";
 import { useCallback, useState } from "react";
 import { apiFetch } from "../../lib/api";
 import { useRequestScope } from "../../lib/use-request-scope";
-import { formatRate, isAgreed, type Bid, type BidDetail } from "../bids/types";
+import { formatRate, isAgreed, mayBeAgreed, type Bid, type BidDetail } from "../bids/types";
 import type { Invoice } from "../billing/types";
-import { CreateLoadButton, LoadTable } from "../loads/LoadsPage";
+import { CreateLoadButton, RecentLoads } from "../loads/LoadsPage";
 import type { Load } from "../loads/types";
 import type { Shipment } from "../shipments/types";
 import { EmptyState, errorMessage, LoadFailure, PageHeader } from "../ui/page";
@@ -24,9 +24,7 @@ type View = { open: Rows<Load>; offers: LoadBids[]; transit: Rows<Shipment>; inv
 
 async function readBids(load: Load, signal: AbortSignal): Promise<LoadBids> {
   const bids = await readAll<Bid>(`/loads/${load.id}/bids?status=ACTIVE`, signal);
-  // Agreeing takes at least three offers: a bid, a counteroffer and the carrier's answer.
-  const answered = bids.rows.filter((bid) => bid.currentRevision >= 3 && bid.currentOffer.authorRole === "CARRIER");
-  const details = await Promise.all(answered.map(async (bid) => (await apiFetch<BidDetail>(`/bids/${bid.id}`, { signal })).data));
+  const details = await Promise.all(bids.rows.filter(mayBeAgreed).map(async (bid) => (await apiFetch<BidDetail>(`/bids/${bid.id}`, { signal })).data));
   return { load, bids, agreed: new Set(details.filter(isAgreed).map(({ id }) => id)) };
 }
 
@@ -93,7 +91,7 @@ export function ShipperOverview() {
 
   return <>
     <PageHeader title="Overview"><CreateLoadButton /></PageHeader>
-    {error && <Notice className="mt-5">{error}</Notice>}
+    {error && <Notice className="mt-5" retry={refresh}>{error}</Notice>}
     <StatStrip>
       <Stat label="Open loads" value={open.count}>{bidCount}{moreBids && "+"} active {bidCount === 1 && !moreBids ? "bid" : "bids"}</Stat>
       <Stat label="In transit" value={transit.count}>{next?.currentEtaAt ? <>{transit.rows.length === 1 ? "Arriving" : "Next arrival"} <LocalTime short value={next.currentEtaAt} /></> : next ? "At the delivery" : "Nothing on the road"}</Stat>
@@ -105,7 +103,7 @@ export function ShipperOverview() {
       <LiveTile shipment={next} role="shipper" onUpdate={refresh} empty="Once a carrier picks up one of your loads, you can follow it here." />
     </div>
     <ListPanel title="Recent loads" href="/shipper/loads" link="All loads">
-      {recent.length ? <LoadTable label="Recent loads" loads={recent} role="shipper" />
+      {recent.length ? <RecentLoads loads={recent} />
         : <EmptyState title="No loads yet" action={<CreateLoadButton />}>Post your first load and approved carriers can start bidding on it.</EmptyState>}
     </ListPanel>
   </>;

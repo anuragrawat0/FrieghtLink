@@ -1,5 +1,5 @@
-import { PayoutList } from "../../../features/billing/BillingPages";
+import { PayoutsPage } from "../../../features/billing/BillingLists";
 
 export default function AdminPayouts() {
-  return <PayoutList role="admin" />;
+  return <PayoutsPage role="admin" />;
 }

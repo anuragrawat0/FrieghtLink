@@ -9,7 +9,7 @@ import { endSession } from "./session";
 export type Account = { name: string; detail: string; title?: string };
 
 export function AccountCard({ account, children, className }: { account: Account; children?: ReactNode; className?: string }) {
-  return <div className={cn("flex items-center gap-3 rounded-[12px] bg-canvas p-3 text-sm", className)} title={account.title}>
+  return <div className={cn("flex items-center gap-3 rounded-[12px] bg-quiet p-3 text-sm", className)} title={account.title}>
     <span aria-hidden="true" className="grid size-8.5 shrink-0 place-items-center rounded-full bg-ink text-xs font-semibold text-surface">
       {account.name.split(/\s+/).slice(0, 2).map((word) => word[0]).join("").toUpperCase()}
     </span>

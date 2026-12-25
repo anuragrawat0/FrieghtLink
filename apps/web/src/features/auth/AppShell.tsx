@@ -91,7 +91,9 @@ export function AppShell({ role, user, children }: { role: Role; user?: User; ch
       <Link href={rolePages[role].home} aria-label={`FreightLink, ${title} home`} className="flex rounded-lg"><Brand /></Link>
       <span className="ml-auto pr-1">{user && <ConnectionState />}</span>
     </header>
-    <main id="content" tabIndex={-1} className="mx-auto w-full max-w-[96rem] min-w-0 p-[clamp(1.25rem,2.4vw,2rem)] outline-none">{children}</main>
+    <main id="content" tabIndex={-1} className="min-w-0 p-[clamp(1.25rem,3.4vw,3rem)] outline-none">
+      <div className="mx-auto max-w-290">{children}</div>
+    </main>
     <SignOutDialog open={signingOut} onOpenChange={setSigningOut} account={sidebar.account} />
   </div>;
 }

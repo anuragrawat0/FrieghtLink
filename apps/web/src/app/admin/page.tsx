@@ -1,9 +1,5 @@
-import Link from "next/link";
-import { Button } from "../../components/ui/button";
+import { redirect } from "next/navigation";
 
 export default function Admin() {
-  return <section className="card">
-    <h1>Admin</h1>
-    <Button asChild><Link href="/admin/carriers">Pending carrier reviews</Link></Button>
-  </section>;
+  redirect("/admin/analytics");
 }

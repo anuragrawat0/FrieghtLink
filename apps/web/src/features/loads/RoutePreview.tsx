@@ -27,7 +27,7 @@ export function RoutePreview({ pickup, delivery, className }: { pickup?: City; d
       </svg>
     </div>
     <div className="relative p-6">
-      <p className="text-lg leading-[1.2] font-semibold tracking-[-0.025em]" aria-live="polite">{title}</p>
+      <p className="text-lg leading-[1.2] font-medium tracking-[-0.025em]" aria-live="polite">{title}</p>
       <dl className="mt-4 flex flex-wrap gap-x-9 gap-y-4">
         {[["Straight-line distance", both ? formatKm(both.km) : "Not set"], ["Estimated drive", both ? formatDrive(both.km) : "Not set"]].map(([label, value]) => <div key={label}>
           <dt className="text-xs text-night-muted">{label}</dt><dd className="mt-0.5 font-medium tabular-nums">{value}</dd>

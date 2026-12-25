@@ -118,7 +118,7 @@ export function AuthPage({ mode, initialRole }: { mode: "register" | "login"; in
   }
 
   const aside = <>
-    <h2 className="text-lg font-semibold">{register ? `What happens next for a ${explained.title.toLowerCase()}` : "One shipment, seen from both sides"}</h2>
+    <h2 className="text-lg font-medium">{register ? `What happens next for a ${explained.title.toLowerCase()}` : "One shipment, seen from both sides"}</h2>
     {register ? <AnimatePresence mode="wait" initial={false}>
       <motion.ol key={explained.value} className="mt-5 max-w-md border-t border-night-line"
         initial={{ opacity: 0 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={swap}>
@@ -130,7 +130,7 @@ export function AuthPage({ mode, initialRole }: { mode: "register" | "login"; in
   </>;
 
   return <MotionConfig reducedMotion="user"><AuthLayout aside={aside}>
-    <h1 className="text-xl font-semibold">{register ? "Create an account" : "Sign in"}</h1>
+    <h1 className="text-xl font-medium">{register ? "Create an account" : "Sign in"}</h1>
     <p className="mt-2 text-ink-muted">
       {register ? "Already have one? " : "New to FreightLink? "}
       <Link className="font-medium text-cobalt-deep hover:text-cobalt" href={register ? "/login" : "/register"}>
@@ -141,10 +141,10 @@ export function AuthPage({ mode, initialRole }: { mode: "register" | "login"; in
     <form ref={form} method="post" noValidate onSubmit={submit} aria-busy={phase === "busy"} className="mt-8 grid gap-5">
       {register && <fieldset aria-describedby={errors.role ? "role-note" : undefined}>
         <legend className="mb-1.75 text-sm font-medium">Account type</legend>
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid gap-2.5 sm:grid-cols-2">
           {roles.map(({ value, title, description }) => <label key={value}
-            className="relative block rounded-lg border border-line-control p-3.5 outline-offset-2 outline-ring hover:bg-raised has-checked:border-cobalt has-checked:bg-cobalt-soft has-focus-visible:outline-2">
-            <input type="radio" name="role" value={value} checked={role === value} className="peer sr-only"
+            className="control-edge relative block rounded-button bg-surface p-3.5 hover:bg-raised has-checked:bg-cobalt-soft">
+            <input type="radio" name="role" value={value} checked={role === value} className="peer sr-only" aria-invalid={Boolean(errors.role)}
               onChange={() => { setRole(value); setErrors((current) => ({ ...current, role: undefined })); }} />
             <span aria-hidden="true" className="absolute top-4 right-3.5 size-4 rounded-full border border-line-control bg-surface peer-checked:border-[5px] peer-checked:border-cobalt" />
             <span className="block font-medium">{title}</span>

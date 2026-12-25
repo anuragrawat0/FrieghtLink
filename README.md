@@ -13,7 +13,7 @@ FreightLink is a demo marketplace that replaces the calls and spreadsheets used 
 
 ## Stack and architecture
 
-Node.js 24 and TypeScript in an npm workspace, Next.js and React, Fastify and Socket.IO, PostgreSQL and Prisma, Leaflet and OpenStreetMap, Stripe Checkout, Docker Compose, and Vitest.
+Node.js 24 and TypeScript in an npm workspace, Next.js and React, Fastify and Socket.IO, PostgreSQL and Prisma, Leaflet and OpenStreetMap, Stripe Checkout, Docker Compose, and Vitest. The UI uses Tailwind CSS, shadcn-style controls on Radix UI and Base UI, Motion, and GSAP on the landing page.
 
 ```mermaid
 flowchart LR

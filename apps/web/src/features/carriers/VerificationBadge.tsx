@@ -5,6 +5,6 @@ const labels: Record<VerificationStatus, string> = {
   DRAFT: "Draft", PENDING: "Pending review", APPROVED: "Approved", REJECTED: "Rejected",
 };
 
-export function VerificationBadge({ status }: { status: VerificationStatus }) {
-  return <StatusBadge status={status} label={labels[status]} live />;
+export function VerificationBadge({ status, large }: { status: VerificationStatus; large?: boolean }) {
+  return <StatusBadge status={status} label={labels[status]} live large={large} />;
 }

@@ -1,15 +1,16 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Button } from "../../components/ui/button";
 import { Skeleton } from "../../components/ui/skeleton";
-import { useRequestScope } from "../../lib/use-request-scope";
 import { cn } from "../../lib/utils";
+import { Crossfade, Waiting } from "../ui/crossfade";
 import { DateRangeField, type DayRange } from "../ui/date-range-field";
 import { ListTable, type Column } from "../ui/list-table";
-import { EmptyState, errorMessage, PageHeader } from "../ui/page";
+import { EmptyState, errorMessage, PageHeader, RetryPanel } from "../ui/page";
 import { Notice } from "../ui/presentation";
 import { Segmented } from "../ui/segmented";
+import { useKeptQuery } from "../ui/use-kept-query";
 import { LaneTile } from "./LaneTile";
 import { formatCount, formatDollars, formatDuration, readReport, type LaneRow, type Report, type Source } from "./report";
 
@@ -118,7 +119,7 @@ const columns: Column<LaneRow>[] = [
 function ReportView({ report }: { report: Report }) {
   const wide = "sm:col-span-2";
   return <>
-    <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <LaneTile lanes={report.lanes} shipments={report.shipments} className={cn(wide, "xl:row-span-2")} />
       <OnTime report={report} />
       <AverageRate report={report} />
@@ -127,7 +128,7 @@ function ReportView({ report }: { report: Report }) {
       <HighestRates lanes={report.lanes} className={wide} />
     </div>
     <section className="panel mt-4 overflow-hidden">
-      <h2 className="px-6 pt-5 pb-2 text-md font-semibold">All lanes</h2>
+      <h2 className="px-6 pt-5 pb-2 text-md font-medium">All lanes</h2>
       <ListTable label="All lanes" columns={columns} rows={report.lanes} />
       <p className="border-t border-line-soft px-6 pt-3.5 pb-5 text-xs text-ink-muted">Truck tons and top commodity: U.S. DOT BTS, Freight Analysis Framework v6. They describe the state pair, not the city lane.</p>
     </section>
@@ -135,48 +136,42 @@ function ReportView({ report }: { report: Report }) {
 }
 
 function ReportSkeleton() {
-  return <div role="status" className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+  return <div role="status" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
     <span className="sr-only">Loading analytics…</span>
     <Skeleton className="h-105 rounded-xl sm:col-span-2 xl:row-span-2" /><Skeleton className="h-43 rounded-xl" /><Skeleton className="h-43 rounded-xl" /><Skeleton className="h-58 rounded-xl sm:col-span-2" />
   </div>;
 }
 
+type Query = { range: DayRange; source: Source };
+const read = ({ range, source }: Query, signal: AbortSignal) => readReport(queryFor(range, source), signal);
+
 export function AnalyticsPage() {
-  const [range, setRange] = useState(lastNinetyDays);
-  const [source, setSource] = useState<Source>("live");
-  const [result, setResult] = useState<{ query: string; report: Report }>();
-  const [error, setError] = useState("");
-  const [attempt, setAttempt] = useState(0);
-  const { run, cancel } = useRequestScope();
-  const query = queryFor(range, source);
-
+  const { asked, shown, error, blocked, pending, ask, poll, retry, retrying } = useKeptQuery<Query, Report>(() => ({ range: lastNinetyDays(), source: "live" }), read);
   useEffect(() => {
-    let pending = false;
-    function refresh() {
-      if (pending) return;
-      pending = true;
-      run((signal) => readReport(query, signal), {
-        onSuccess: (report) => { setResult({ query, report }); setError(""); },
-        onError: (failure) => setError(errorMessage(failure, "Could not load analytics.")),
-        onSettled: () => { pending = false; },
-      });
-    }
-    setError("");
-    refresh();
-    const timer = window.setInterval(refresh, refreshMs);
-    return () => { window.clearInterval(timer); cancel(); };
-  }, [query, attempt, run, cancel]);
+    const timer = window.setInterval(poll, refreshMs);
+    return () => window.clearInterval(timer);
+  }, [poll]);
 
-  // Refreshes update the same elements in place, so the lanes only draw in for a new range or source.
-  const report = result?.query === query ? result.report : undefined;
+  // Until the new report arrives, the words describe the one on screen.
+  const { source } = blocked || !shown ? asked : shown.query;
   return <>
     <PageHeader title="Analytics" description={<span className="text-sm">{source === "sample" ? "Sample data. Seeded demo shipments, not live activity." : "Delivered shipments. Updates every 30 seconds."}</span>}>
-      <Segmented label="Source" options={sources} value={source} onChange={setSource} />
-      <DateRangeField label="Delivery dates" value={range} onChange={setRange} maxDays={maxDays} hint="Delivery dates in UTC, up to 366 days." />
+      <Segmented label="Source" options={sources} value={asked.source} onChange={(next) => ask({ ...asked, source: next })} />
+      <DateRangeField label="Delivery dates" value={asked.range} onChange={(range) => ask({ ...asked, range })} maxDays={maxDays} hint="Delivery dates in UTC, up to 366 days." />
     </PageHeader>
-    {error && <Notice className="mt-5">{error}{report && " These figures are from the last successful update."}</Notice>}
-    {!report ? error ? <Button variant="outline" className="mt-4" onClick={() => setAttempt(attempt + 1)}>Try again</Button> : <ReportSkeleton />
-      : report.lanes.length ? <ReportView key={query} report={report} />
-      : <div className="panel mt-6"><EmptyState title="No delivered shipments in this range" className="py-16">{source === "live" ? "Choose other dates, or switch to Sample to see the seeded demo shipments." : "Choose other dates to see the seeded demo shipments."}</EmptyState></div>}
+    <div className="mt-6">
+      {blocked ? <RetryPanel title="This report did not load" message={errorMessage(error, "Check your connection and try again.")} retry={retry} retrying={retrying} />
+        : !shown ? <ReportSkeleton /> : <>
+          {error !== undefined && <Notice className="mb-4" retry={retry}>{errorMessage(error, "Could not update the report.")} These figures are from the last successful update.</Notice>}
+          <Waiting on={pending}><Crossfade id={shown.key}>
+            {/* Refreshes update the same elements in place, so the lanes only draw in for a new range or source. */}
+            {shown.value.lanes.length ? <ReportView report={shown.value} />
+              : <div className="panel"><EmptyState title="No delivered shipments in this range" className="py-16"
+                action={source === "live" && <Button variant="outline" onClick={() => ask({ ...asked, source: "sample" })}>Show sample data</Button>}>
+                {source === "live" ? "Choose other dates, or look at the seeded demo shipments." : "Choose other dates to see the seeded demo shipments."}
+              </EmptyState></div>}
+          </Crossfade></Waiting>
+        </>}
+    </div>
   </>;
 }

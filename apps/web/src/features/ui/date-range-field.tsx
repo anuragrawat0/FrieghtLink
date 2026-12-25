@@ -2,7 +2,6 @@
 
 import { CalendarDays } from "lucide-react";
 import { useState } from "react";
-import { Button } from "../../components/ui/button";
 import { Calendar } from "../../components/ui/calendar";
 import { Popover, PopoverContent } from "../../components/ui/popover";
 import { Popover as PopoverPrimitive } from "radix-ui";
@@ -32,7 +31,7 @@ export function DateRangeField({ label, value, onChange, maxDays, hint }: { labe
   const reach = (days: number) => { const day = new Date(start!); day.setDate(day.getDate() + days); return day; };
   return <Popover open={open} onOpenChange={(next) => { setOpen(next); setStart(undefined); }}>
     <PopoverPrimitive.Trigger asChild>
-      <Button variant="outline" className="w-full justify-start gap-2.5 sm:w-78" aria-label={`${label}, ${formatRange(value)}`}><CalendarDays aria-hidden="true" />{formatRange(value)}</Button>
+      <button type="button" className="field flex min-h-10 items-center gap-2.5 font-medium whitespace-nowrap sm:w-78 sm:text-sm" aria-label={`${label}, ${formatRange(value)}`}><CalendarDays className="size-4 shrink-0" aria-hidden="true" />{formatRange(value)}</button>
     </PopoverPrimitive.Trigger>
     <PopoverContent aria-label={label}>
       <Calendar mode="range" autoFocus className="pb-2" defaultMonth={dayFromKey(value.to)} selected={start ? { from: start, to: start } : { from: dayFromKey(value.from), to: dayFromKey(value.to) }}

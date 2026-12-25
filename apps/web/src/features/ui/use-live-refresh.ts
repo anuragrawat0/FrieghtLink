@@ -1,45 +1,42 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect } from "react";
 import { connectSocket } from "../../lib/socket";
-import { useRequestScope } from "../../lib/use-request-scope";
+import { useKeptQuery } from "./use-kept-query";
 
-/** Reads once, then again on reconnect and on every named event. `events` must keep its identity between renders. */
-export function useLiveRefresh(refresh: () => void, events: readonly string[], loadId?: string) {
+/** Runs on reconnect and on every named event. `events` must keep its identity between renders. */
+export function useLiveEvents(onChange: () => void, events: readonly string[], loadId?: string) {
   useEffect(() => {
     const socket = connectSocket();
     function onEvent(event?: { loadId?: string }) {
-      if (!loadId || !event?.loadId || event.loadId === loadId) refresh();
+      if (!loadId || !event?.loadId || event.loadId === loadId) onChange();
     }
-    socket.on("connect", refresh);
+    socket.on("connect", onChange);
     for (const name of events) socket.on(name, onEvent);
-    refresh();
     return () => {
-      socket.off("connect", refresh);
+      socket.off("connect", onChange);
       for (const name of events) socket.off(name, onEvent);
     };
-  }, [events, loadId, refresh]);
+  }, [events, loadId, onChange]);
 }
 
+/** Reads once, then again whenever something changed. */
+export function useLiveRefresh(refresh: () => void, events: readonly string[], loadId?: string) {
+  useLiveEvents(refresh, events, loadId);
+  useEffect(refresh, [refresh]);
+}
+
+export type ListQuery<F extends string> = { filter: F; offset: number };
 export type Page<T> = { rows: T[]; hasMore: boolean };
 
-/** One page of a list that keeps itself current. `read` must keep its identity until what it reads changes. */
-export function usePagedList<T>(read: (offset: number, signal: AbortSignal) => Promise<Page<T>>, events: readonly string[]) {
-  const [offset, setOffset] = useState(0);
-  const [page, setPage] = useState<Page<T>>();
-  const [error, setError] = useState<unknown>();
-  const { run } = useRequestScope();
-
-  const refresh = useCallback(() => {
-    run((signal) => read(offset, signal), {
-      onSuccess: (next) => { setPage(next); setError(undefined); },
-      onError: setError,
-    });
-  }, [offset, read, run]);
-  useLiveRefresh(refresh, events);
-
-  function goTo(next: number) {
-    setPage(undefined);
-    setError(undefined);
-    setOffset(next);
-  }
-  return { page, offset, error, goTo, refresh };
+/** One page of a list, for one filter, that keeps itself current. */
+export function usePagedList<T, F extends string>(filter: F, read: (query: ListQuery<F>, signal: AbortSignal) => Promise<Page<T>>, events: readonly string[]) {
+  const query = useKeptQuery<ListQuery<F>, Page<T>>({ filter, offset: 0 }, read);
+  const { asked, shown, ask, refresh } = query;
+  useLiveEvents(refresh, events);
+  return {
+    ...query,
+    select: (next: F) => ask({ filter: next, offset: 0 }),
+    // The pager belongs to the rows on screen. While another filter loads, it has nothing to turn.
+    goTo: (offset: number) => { if (shown?.query.filter === asked.filter) ask({ ...asked, offset }); },
+  };
 }
+export type PagedList<T, F extends string> = ReturnType<typeof usePagedList<T, F>>;

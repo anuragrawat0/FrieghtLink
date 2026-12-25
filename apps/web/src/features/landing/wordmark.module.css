@@ -1,0 +1,40 @@
+/* Sizes follow the width of the scene, so the name keeps its proportions on every screen. */
+.scene {
+  position: absolute;
+  inset: 0;
+  max-width: 90rem;
+  margin: 0 auto;
+  container-type: inline-size;
+  pointer-events: none;
+  user-select: none;
+  perspective: 90cqw;
+  perspective-origin: 50% 20%;
+}
+.ground {
+  position: absolute;
+  inset-inline: -10cqw;
+  top: 54%;
+  height: 24cqw;
+  margin-top: -12cqw;
+  transform: rotateX(54deg);
+  font-size: 18.4cqw;
+  line-height: 24cqw;
+  font-weight: 600;
+  letter-spacing: -0.045em;
+  white-space: nowrap;
+  text-align: center;
+  transition: --light-x 350ms ease-out, --light-y 350ms ease-out, --light 400ms ease-out;
+}
+.rest, .light {
+  position: absolute;
+  inset: 0;
+  color: transparent;
+  background-clip: text;
+}
+.rest { background-image: linear-gradient(#0f141b 20%, #1d2631 85%); }
+.light {
+  background-image: radial-gradient(26cqw 24cqw at var(--light-x) var(--light-y), #3b4f6c, transparent 76%);
+  opacity: var(--light);
+}
+@media (prefers-reduced-motion: reduce) { .light { display: none; } }
+@media (forced-colors: active) { .scene { display: none; } }

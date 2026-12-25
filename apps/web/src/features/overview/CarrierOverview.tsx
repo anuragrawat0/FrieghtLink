@@ -77,7 +77,7 @@ function Verification({ profile }: { profile: CarrierProfile }) {
   return <div className="mt-6 flex flex-wrap items-stretch gap-5">
     <section aria-label="Verification" className="panel flex min-w-0 flex-[1.6_1_26rem] flex-col items-start p-[clamp(1.25rem,2.4vw,2rem)]">
       <VerificationBadge status={status} />
-      <h2 className="mt-4 text-lg font-semibold">{pending ? "Your profile is with an admin" : rejected ? "Your profile was not approved" : missing ? "Finish your profile to start bidding" : "Your profile is ready to submit"}</h2>
+      <h2 className="mt-4 text-lg font-medium">{pending ? "Your profile is with an admin" : rejected ? "Your profile was not approved" : missing ? "Finish your profile to start bidding" : "Your profile is ready to submit"}</h2>
       <p className="mt-2 max-w-120 text-ink-soft">{pending ? "They read your license, safety rating and insurance certificate. Open loads and bidding unlock as soon as it is approved, and this page updates by itself."
         : rejected ? "Fix what the reviewer asked for, then submit the profile again." : "An admin checks three things before you can see loads and bid on them."}</p>
       {rejected && reviewNote && <Notice className="mt-4">{reviewNote}</Notice>}
@@ -85,7 +85,7 @@ function Verification({ profile }: { profile: CarrierProfile }) {
       <div className="mt-6"><Button asChild variant={pending ? "outline" : "default"}><Link href="/carrier">{pending ? "View profile" : rejected ? "Update profile" : missing ? "Complete profile" : "Review and submit"}</Link></Button></div>
     </section>
     <section aria-label="Profile checklist" className="panel min-w-0 flex-[1_1_18rem] p-6">
-      <h2 className="text-md font-semibold">What an admin needs</h2>
+      <h2 className="text-md font-medium">What an admin needs</h2>
       <ul className="mt-3">{steps.map(([label, value]) => {
         const Icon = value ? Check : Circle;
         return <li key={label} className="flex items-center gap-3 border-line-soft py-3 not-last:border-b">
@@ -107,7 +107,7 @@ export function CarrierOverview() {
   useLiveRefresh(refresh, events);
 
   if (!view) return error ? <LoadFailure title="The overview did not load" message={error} retry={() => { setError(""); refresh(); }} /> : <OverviewSkeleton />;
-  const notice = error && <Notice className="mt-5">{error}</Notice>;
+  const notice = error && <Notice className="mt-5" retry={refresh}>{error}</Notice>;
   if (!view.work) return <><PageHeader title="Overview" />{notice}<Verification profile={view.profile} /></>;
 
   const { bids, transit, assigned, invoices, payouts, items } = view.work;

@@ -88,7 +88,7 @@ export function ShipmentPage({ shipmentId, role }: { shipmentId: string; role: S
   const delivered = shipment.status === "DELIVERED";
 
   return <ShipmentView shipment={shipment} checkpoints={checkpoints} back={{ href: `/${role}/shipments`, label: "All shipments" }}
-    notice={error && <Notice className="mt-5">{error}</Notice>}
+    notice={error && <Notice className="mt-5" retry={refresh}>{error}</Notice>}
     facts={<>
       <Fact label="Load"><Link href={`/${role}/loads/${load.id}`} className="rounded-sm text-cobalt-deep hover:text-cobalt">View load</Link></Fact>
       {carrier && <Fact label="Carrier">{carrier}</Fact>}

@@ -6,13 +6,14 @@ import { PrimaryCta } from "./PrimaryCta";
 import { Detention, PaidOut, SharedUpdate } from "./RuleDemos";
 import { Story } from "./Story";
 import { Tonnage } from "./Tonnage";
+import { WordmarkGround } from "./Wordmark";
 
 const checks = [["Insurance certificate", "Name and expiry"], ["Motor carrier number", "Format"], ["Safety rating", "Rating on file"]];
 
 function Rule({ title, text, children }: { title: string; text: string; children: ReactNode }) {
   return <div className="flex flex-wrap items-center gap-x-20 gap-y-8 border-t border-line-strong py-10 lg:py-16">
     <div className="min-w-0 flex-[1_1_21.25rem]">
-      <h3 className="text-row font-semibold text-balance">{title}</h3>
+      <h3 className="text-row font-medium text-balance">{title}</h3>
       <p className="mt-3.5 max-w-105 text-pretty text-md tracking-normal text-ink-muted">{text}</p>
     </div>
     <div className="min-w-0 flex-[1.35_1_27.5rem]">{children}</div>
@@ -26,9 +27,9 @@ export function LandingPage() {
       <LiveDemo />
       <Story />
 
-      <section id="rules" aria-labelledby="rules-heading" className="bg-canvas pt-[clamp(4rem,9vw,7.5rem)] pb-[clamp(1.5rem,4vw,3.5rem)]">
+      <section id="rules" aria-labelledby="rules-heading" className="bg-quiet pt-[clamp(4rem,9vw,7.5rem)] pb-[clamp(1.5rem,4vw,3.5rem)]">
         <div className="wrap">
-          <h2 id="rules-heading" className="text-claim mb-14 max-w-190 font-semibold text-balance">The awkward parts of freight, handled</h2>
+          <h2 id="rules-heading" className="text-claim mb-14 max-w-190 font-medium text-balance">The awkward parts of freight, handled</h2>
           <Rule title="Detention, billed to the second" text="Two hours free at every stop, then $50 an hour. The clock starts when the freight is ready. Drag to see the fee."><Detention /></Rule>
           <Rule title="Every carrier is reviewed" text="An admin checks the documents before a carrier can see a single load.">
             <ul>
@@ -48,7 +49,7 @@ export function LandingPage() {
       <section id="data" aria-labelledby="data-heading" className="py-[clamp(4rem,9vw,7.5rem)]">
         <div className="wrap flex flex-wrap items-center gap-x-20 gap-y-12">
           <div className="min-w-0 flex-[1_1_21.25rem]">
-            <h2 id="data-heading" className="text-section font-semibold text-balance">Lane rates with real market context</h2>
+            <h2 id="data-heading" className="text-section font-medium text-balance">Lane rates with real market context</h2>
             <p className="mt-5 max-w-105 text-md tracking-normal text-ink-muted">Analytics sets every lane beside federal truck-freight volumes, so a rate never stands alone.</p>
             <p className="mt-5 text-sm text-ink-muted">Source: <a href="https://www.bts.gov/faf" className="text-cobalt-deep underline underline-offset-4 hover:text-cobalt">U.S. DOT BTS, Freight Analysis Framework v6</a>, 2022 truck tons by state pair.</p>
           </div>
@@ -57,12 +58,12 @@ export function LandingPage() {
       </section>
     </main>
 
-    <div className="on-night">
-      <section aria-labelledby="start-heading" className="wrap flex flex-wrap items-end justify-between gap-8 pt-[clamp(4.5rem,10vw,9rem)]">
-        <h2 id="start-heading" className="text-close max-w-175 font-semibold text-balance">Your next load starts here</h2>
+    <WordmarkGround>
+      <section aria-labelledby="start-heading" className="wrap flex flex-wrap items-end justify-between gap-8 pt-[clamp(5.5rem,11vw,10.5rem)]">
+        <h2 id="start-heading" className="text-close max-w-175 font-medium text-balance">Your next load starts here</h2>
         <PrimaryCta href="/register">Create an account</PrimaryCta>
       </section>
-      <footer className="wrap pt-[clamp(4rem,8vw,7rem)] pb-10 text-sm text-night-soft">
+      <footer className="wrap mt-[clamp(6.5rem,12vw,11.5rem)] pb-10 text-sm text-night-soft">
         <div className="flex flex-wrap justify-between gap-x-12 gap-y-4 border-t border-night-line pt-7">
           <p className="max-w-155">FreightLink is a demo project. Payments run in the Stripe sandbox, GPS is simulated and payouts are records, not transfers. Figures shown in product previews are examples.</p>
           <nav aria-label="Footer" className="flex gap-6 text-night-text">
@@ -71,6 +72,6 @@ export function LandingPage() {
           </nav>
         </div>
       </footer>
-    </div>
+    </WordmarkGround>
   </>;
 }
