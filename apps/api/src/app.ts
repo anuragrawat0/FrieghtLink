@@ -33,7 +33,7 @@ export function buildApp(config: AppConfig, modules: FastifyPluginAsync<BillingO
   const app = Fastify(options);
 
   configureErrorHandling(app);
-  app.register(cors, { origin: config.webOrigin, methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "OPTIONS"] });
+  app.register(cors, { origin: config.webOrigin, methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "OPTIONS"], exposedHeaders: ["Date"] });
   app.register(prismaPlugin, { databaseUrl: config.databaseUrl });
   app.register(authPlugin, { jwtSecret: config.jwtSecret });
   app.register(socketPlugin, { webOrigin: config.webOrigin });

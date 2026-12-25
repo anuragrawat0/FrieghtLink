@@ -1,8 +1,9 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../components/ui/alert-dialog";
+import { serverNow } from "../../lib/server-clock";
 import { ActionButton, type ActionPhase } from "../ui/action-button";
 import { swap } from "../ui/motion";
 import { Notice } from "../ui/presentation";
@@ -26,6 +27,7 @@ export function CarrierTracking({ shipment, checkpoints, onCheckpoint, onProof, 
   // The dialog keeps its wording while it closes, so whether it is open is tracked separately.
   const [confirmation, setConfirmation] = useState<{ checkpointId: string; question: string; proceed: () => void } | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const sent = useRef<{ after?: string; checkpoint: CheckpointInput }>(null);
   const latestCheckpoint = checkpoints.at(-1);
   const last = latestCheckpoint?.kind;
   const pending = confirming && confirmation?.checkpointId === latestCheckpoint?.id ? confirmation : null;
@@ -48,7 +50,14 @@ export function CarrierTracking({ shipment, checkpoints, onCheckpoint, onProof, 
     };
   }
 
+  /** The API may have saved an event whose answer never arrived. Until a newer checkpoint shows up, a retry repeats that event exactly. */
   function record(kind: TrackingKind) {
+    const after = latestCheckpoint?.id;
+    if (sent.current?.after !== after || sent.current?.checkpoint.kind !== kind) sent.current = { after, checkpoint: newCheckpoint(kind) };
+    onCheckpoint(sent.current.checkpoint, track(kind));
+  }
+
+  function newCheckpoint(kind: TrackingKind): CheckpointInput {
     const step = Math.min(1, (gpsCount + 1) / gpsSteps);
     function coordinate(start: number, end: number, bound: number) {
       if (step === 1) return end;
@@ -59,7 +68,9 @@ export function CarrierTracking({ shipment, checkpoints, onCheckpoint, onProof, 
       latitude: coordinate(load.pickupLat, load.deliveryLat, 90),
       longitude: coordinate(load.pickupLng, load.deliveryLng, 180),
     } : {};
-    onCheckpoint({ clientEventId: crypto.randomUUID(), kind, occurredAt: new Date().toISOString(), ...coordinates }, track(kind));
+    // The API refuses a time before the last checkpoint or after its own clock.
+    const occurredAt = new Date(Math.max(serverNow(), latestCheckpoint ? Date.parse(latestCheckpoint.occurredAt) : 0)).toISOString();
+    return { clientEventId: crypto.randomUUID(), kind, occurredAt, ...coordinates };
   }
 
   function askToConfirm(question: string, proceed: () => void) {

@@ -61,7 +61,7 @@ All of it fits the current API. Do not add endpoints.
 - **Space first.** App content is at most 1160 px wide with 48 px page padding and 18 px row padding. If a screen feels full, remove something before shrinking anything.
 - **Live dot.** The current event is a 7 px dot with a ring that grows and fades every 1.5 s: green `#1FA25A` on the timeline, blue on the map. It is the only loop in the app and stops at Delivered or with reduced motion. Finished events are plain 8 px green dots, Delivered is a 16 px green dot with a tick.
 - **Buttons never turn green.** They show a spinner while working and then go back to their label. The new offer, position or status is the confirmation.
-- **Offer tick.** Your own offers carry a 16 px blue tick, meaning saved on the server. Never show "Seen": the API does not record it.
+- **Offer tick.** Your own offers carry a blue tick outside the box, in the gap to the right border of the panel and level with the bottom edge of the box: 16 px and 6 px from the box, or 14 px and centred in the narrower gap on phones. It means saved on the server. Never show "Seen": the API does not record it.
 - **Motion is 120 to 280 ms** and answers something the person did, or a record that really changed. If you notice an animation, it is too much.
 
 ## Effects: what to use and what to avoid

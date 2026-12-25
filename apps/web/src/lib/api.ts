@@ -1,5 +1,6 @@
 import { apiBaseUrl } from "./config";
 import { forget, markStale } from "./kept";
+import { noteServerTime } from "./server-clock";
 import { expireSession, getAccessToken } from "./session";
 
 export type ApiResult<T> = { data: T; meta?: { limit: number; offset: number; hasMore: boolean } };
@@ -24,6 +25,7 @@ async function requestApi(path: `/${string}`, init: RequestInit, accept: string)
   if (typeof init.body === "string" && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
 
   const response = await fetch(`${apiBaseUrl}${path}`, { cache: "no-store", ...init, headers });
+  noteServerTime(response);
   if (response.status === 401 && token) {
     forget();
     expireSession(token);

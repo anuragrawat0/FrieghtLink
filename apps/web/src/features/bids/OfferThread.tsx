@@ -10,9 +10,10 @@ import { swap } from "../ui/motion";
 import { LocalTime } from "../ui/presentation";
 import { formatRate, isAgreed, parseAmount, type BidDetail, type BidRole } from "./types";
 
-/** Offers only come from the API, so one that is on screen is saved. That is all this says: nobody records whether it was read. */
+/** Offers only come from the API, so one that is on screen is saved. That is all this says: nobody records whether it was read.
+ * It sits beside the box, in the padding of the thread: 20px on a phone, 28px above that. */
 function DeliveredTick() {
-  return <motion.svg viewBox="0 0 20 20" className="size-4 shrink-0" fill="none" role="img" aria-label="Delivered" initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.15, ease: "easeOut" }}>
+  return <motion.svg viewBox="0 0 20 20" className="absolute bottom-0 left-full ml-0.75 size-3.5 sm:ml-1.5 sm:size-4" fill="none" role="img" aria-label="Delivered" initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.15, ease: "easeOut" }}>
     <circle cx="10" cy="10" r="10" className="fill-cobalt" /><path d="M6 10.3l2.7 2.7L14 7.5" className="stroke-surface" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
   </motion.svg>;
 }
@@ -27,12 +28,13 @@ export function OfferThread({ bid, role }: { bid: BidDetail; role: BidRole }) {
       const waiting = last && !own && bid.status === "ACTIVE";
       const other = authorRole === "CARRIER" ? "Carrier" : "Shipper";
       return <motion.li key={revision} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={swap}
-        className={cn("w-[min(21.25rem,84%)] rounded-xl px-5 py-4", own ? "self-end bg-ink text-surface"
+        className={cn("relative w-[min(21.25rem,84%)] rounded-xl px-5 py-4", own ? "self-end bg-ink text-surface"
           : waiting ? "bg-surface shadow-[0_0_0_2px_var(--cobalt),0_12px_28px_rgb(11_95_255/0.14)]" : "bg-surface shadow-rest")}>
         <div className={cn("flex justify-between gap-3 text-xs", own ? "text-night-muted" : waiting ? "text-cobalt-deep" : "text-ink-muted")}>
           <span>{last && agreed ? own ? "You agreed" : "Carrier agreed" : own ? "You" : other}</span><LocalTime short value={createdAt} />
         </div>
-        <div className="mt-0.5 flex items-center justify-between gap-3 text-xl leading-[1.2] font-semibold tracking-[-0.035em]">{formatRate(amountCents)}{own && <DeliveredTick />}</div>
+        <div className="mt-0.5 text-xl leading-[1.2] font-semibold tracking-[-0.035em]">{formatRate(amountCents)}</div>
+        {own && <DeliveredTick />}
       </motion.li>;
     })}
   </AnimatePresence></ol>;
