@@ -9,12 +9,11 @@
 }
 
 .banner {
-  border-left: 0.25rem solid #9d5c05;
-  background: #fff3d6;
-  color: #593307;
-  padding: 0.75rem;
-  border-radius: 0.5rem;
-  font-weight: bold;
+  border-radius: var(--radius-control);
+  background: var(--wait-soft);
+  color: var(--wait);
+  padding: 0.75rem 1rem;
+  font-weight: 500;
 }
 
 .city {
@@ -22,14 +21,14 @@
 }
 
 .barTrack {
-  height: 0.375rem;
+  height: 0.25rem;
   width: 100%;
   min-width: 4rem;
   margin-top: 0.25rem;
-  background: var(--line);
+  background: var(--sunken);
 }
 
 .bar {
   height: 100%;
-  background: var(--accent);
+  background: var(--cobalt);
 }

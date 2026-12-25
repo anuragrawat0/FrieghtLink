@@ -1,32 +1,23 @@
 "use client";
 
-import Link from "next/link";
+import { MotionConfig } from "motion/react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
+import { Toaster } from "../../components/ui/sonner";
 import { ApiError } from "../../lib/api";
 import { getAccessToken } from "../../lib/session";
 import { connectSocket } from "../../lib/socket";
 import { useRequestScope } from "../../lib/use-request-scope";
+import { Notice } from "../ui/presentation";
+import { AppShell } from "./AppShell";
 import { endSession, rolePages, type Role, type User } from "./session";
-import styles from "./shell.module.css";
 
-const navigation = {
-  SHIPPER: [["Loads", "loads"], ["Shipments", "shipments"], ["Invoices", "invoices"]],
-  CARRIER: [["Profile", ""], ["Open loads", "loads"], ["My bids", "bids"], ["Shipments", "shipments"], ["Invoices", "invoices"], ["Payouts", "payout-statements"]],
-  ADMIN: [["Carrier reviews", "carriers"], ["Analytics", "analytics"], ["Invoices", "invoices"], ["Payouts", "payout-statements"]],
-} as const;
+// Screens rebuilt on the design system. The rest keep their plain markup inside .legacy for now.
+const rebuiltScreens = [/\/shipments\/[^/]+$/];
 
-function RoleNavigation({ role }: { role: Role }) {
+function Screen({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { path, title } = rolePages[role];
-
-  return <nav className={styles.nav} aria-label={`${title} navigation`}>
-    {navigation[role].map(([label, segment]) => {
-      const href = segment ? `${path}/${segment}` : path;
-      const active = pathname === href || (segment && pathname.startsWith(`${href}/`));
-      return <Link key={href} href={href} aria-current={active ? (pathname === href ? "page" : "location") : undefined}>{label}</Link>;
-    })}
-  </nav>;
+  return rebuiltScreens.some((screen) => screen.test(pathname)) ? children : <div className="legacy">{children}</div>;
 }
 
 export function RoleHome({ role, children }: { role: Role; children?: ReactNode }) {
@@ -95,21 +86,12 @@ export function RoleHome({ role, children }: { role: Role; children?: ReactNode 
 
   if (!user && !error) return <main><p role="status">Checking your session…</p></main>;
 
-  const { path, title } = rolePages[role];
-  return <>
-    <header className={styles.header}>
-      <div className={styles.inner}>
-        <Link className={styles.brand} href={path} aria-label={`${title} home`}>FreightLink</Link>
-        {user?.role === role && <RoleNavigation role={role} />}
-        <div className={styles.account}>
-          {user && <span>Signed in as {user.displayName}.</span>}
-          <Link href="/logout">Sign out</Link>
-        </div>
-      </div>
-    </header>
-    <main>
-      {error && <p role="alert">{error}</p>}
-      {user?.role === role && children}
-    </main>
-  </>;
+  const allowed = user?.role === role;
+  return <MotionConfig reducedMotion="user">
+    <AppShell role={role} user={allowed ? user : undefined}>
+      {error && <Notice className="mb-6">{error}</Notice>}
+      {allowed && <Screen>{children}</Screen>}
+    </AppShell>
+    <Toaster />
+  </MotionConfig>;
 }

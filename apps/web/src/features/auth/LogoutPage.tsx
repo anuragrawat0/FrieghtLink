@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Button } from "../../components/ui/button";
+import { Brand } from "../ui/brand";
 import { endSession } from "./session";
-import styles from "./shell.module.css";
 
 export function LogoutPage() {
   const router = useRouter();
@@ -12,12 +14,12 @@ export function LogoutPage() {
     router.replace("/login");
   }
 
-  return (
-    <main className={styles.auth}>
-      <section className="card">
-        <h1>Sign out</h1>
-        <button type="button" onClick={signOut}>Sign out</button>
-      </section>
-    </main>
-  );
+  return <main className="mx-auto grid min-h-dvh max-w-sm content-center gap-6 px-5">
+    <Link href="/" className="justify-self-start rounded-md" aria-label="FreightLink home"><Brand /></Link>
+    <section className="panel p-6">
+      <h1 className="text-lg font-semibold">Sign out of FreightLink?</h1>
+      <p className="mt-1 text-ink-muted">This ends the session in this tab.</p>
+      <Button className="mt-5" onClick={signOut}>Sign out</Button>
+    </section>
+  </main>;
 }
