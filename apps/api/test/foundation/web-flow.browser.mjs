@@ -38,14 +38,39 @@ test("StrictMode carrier verification, certificate download and load lifecycle",
   const loadName = `Pallets ${tag}`;
   const revisedName = `Revised ${loadName}`;
 
+  const menu = (page) => page.getByRole("navigation", { name: /navigation$/ });
+
+  async function chooseCity(page, field, city) {
+    await page.getByRole("combobox", { name: field }).fill(city);
+    await page.getByRole("option", { name: city.replace(", ", " ") }).click();
+    assert.equal(await page.getByRole("combobox", { name: field }).inputValue(), city);
+  }
+
+  /** Picks the day that many days from now, at 08:00 local time. */
+  async function chooseTime(page, field, days) {
+    const day = new Date();
+    day.setDate(day.getDate() + days);
+    const key = [day.getFullYear(), day.getMonth() + 1, day.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
+    await page.getByRole("button", { name: new RegExp(`^${field}, date`) }).click();
+    const picker = page.getByRole("dialog", { name: field });
+    const target = picker.locator(`[data-day="${key}"]:not([data-outside]) button`);
+    await picker.locator("[data-day]").first().waitFor();
+    if (!(await target.count())) await picker.getByRole("button", { name: /next month/i }).click();
+    await target.click();
+    await picker.locator('[data-time="08:00"]').click();
+    await picker.waitFor({ state: "hidden" });
+  }
+
   async function register(page, name, role) {
     await page.goto(new URL("/register", origin).href);
-    await page.getByLabel("Display name").fill(name);
+    await page.getByText(role === "CARRIER" ? "I have trucks to fill." : "I have freight to move.").click();
+    assert.ok(await page.getByRole("radio", { name: role === "CARRIER" ? /^Carrier/ : /^Shipper/ }).isChecked());
+    await page.getByLabel("Name or company").fill(name);
     await page.getByLabel("Email").fill(`${role.toLowerCase()}-${tag}@example.test`);
     await page.getByLabel("Password").fill(`Browser smoke ${tag}!`);
-    await page.getByLabel("Account type").selectOption(role);
-    await page.getByRole("button", { name: "Create an account" }).click();
-    await page.getByText(`Signed in as ${name}.`).waitFor();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await menu(page).getByRole("link", { name: "Overview", exact: true }).waitFor();
+    await page.getByRole("complementary").getByText(name, { exact: true }).waitFor();
   }
 
   try {
@@ -60,7 +85,8 @@ test("StrictMode carrier verification, certificate download and load lifecycle",
       const fetch = window.fetch.bind(window);
       window.fetch = (resource, options) => {
         const path = typeof resource === "string" ? new URL(resource, location.href).pathname : null;
-        if (probe.slowPath && path === probe.slowPath) {
+        // A read that is cancelled before it starts never reaches the network.
+        if (probe.slowPath && path === probe.slowPath && !options?.signal?.aborted) {
           probe.started++;
           const stream = new ReadableStream({
             start(controller) {
@@ -86,7 +112,7 @@ test("StrictMode carrier verification, certificate download and load lifecycle",
     });
     await carrier.goto(new URL("/carrier", origin).href);
     // Without StrictMode's second effect setup, the deliberately aborted initial read leaves this page loading.
-    await carrier.getByRole("heading", { name: "Carrier verification" }).waitFor();
+    await carrier.getByRole("heading", { name: "Profile", level: 1 }).waitFor();
     // The two initial setups are followed by the first socket connect callback.
     await carrier.waitForFunction(() => window.freightlinkSessionProbe.rejected === 2);
     await carrier.evaluate(() => {
@@ -109,11 +135,13 @@ test("StrictMode carrier verification, certificate download and load lifecycle",
     await sessionResponse;
     await carrier.waitForFunction(() => window.freightlinkSessionProbe.aborted === 1);
     await carrier.getByLabel("Motor carrier license").fill(`MC-${tag}`);
-    await carrier.getByLabel("Safety rating").selectOption("SATISFACTORY");
+    await carrier.getByRole("combobox", { name: "Safety rating" }).click();
+    await carrier.getByRole("option", { name: "SATISFACTORY", exact: true }).click();
     await carrier.getByRole("button", { name: "Save profile" }).click();
+    await carrier.getByText("Profile saved").waitFor();
     await carrier.getByLabel("Insurance certificate").setInputFiles({ name: "insurance.pdf", mimeType: "application/pdf", buffer: certificate });
     await carrier.getByRole("button", { name: "Upload certificate" }).click();
-    await carrier.getByText(/Insurance uploaded/).waitFor();
+    await carrier.getByText("Your certificate is uploaded").waitFor();
     await carrier.getByRole("button", { name: "Submit for review" }).click();
     await carrier.getByRole("status").filter({ hasText: "Pending review" }).waitFor();
 
@@ -121,10 +149,10 @@ test("StrictMode carrier verification, certificate download and load lifecycle",
     await admin.getByLabel("Email").fill(adminEmail);
     await admin.getByLabel("Password").fill(adminPassword);
     await admin.getByRole("button", { name: "Sign in" }).click();
-    await admin.getByRole("link", { name: "Pending carrier reviews" }).click();
+    await menu(admin).getByRole("link", { name: "Carrier reviews" }).click();
     await admin.getByRole("link", { name: carrierName }).click();
     const [download] = await Promise.all([
-      admin.waitForEvent("download"), admin.getByRole("button", { name: "Download certificate" }).click(),
+      admin.waitForEvent("download"), admin.getByRole("link", { name: "Download certificate" }).click(),
     ]);
     assert.equal(download.suggestedFilename(), "insurance.pdf");
     assert.deepEqual(await readFile(await download.path()), certificate);
@@ -134,52 +162,66 @@ test("StrictMode carrier verification, certificate download and load lifecycle",
 
     const shipperName = `Test Shipper ${tag}`;
     await register(shipper, shipperName, "SHIPPER");
-    await shipper.getByRole("link", { name: "Your loads" }).click();
-    await shipper.getByLabel("Description").fill(loadName);
-    const dateTime = (hours) => new Date(Date.now() + hours * 3_600_000).toISOString().slice(0, 16);
-    await shipper.getByLabel("Pickup city").fill("Columbus, OH");
-    await shipper.getByLabel("Delivery city").fill("Indianapolis, IN");
-    await shipper.getByLabel("Ready at (local time)").fill(dateTime(48));
-    await shipper.getByLabel("Deliver by (local time)").fill(dateTime(72));
+    await menu(shipper).getByRole("link", { name: "Loads", exact: true }).click();
+    await shipper.getByRole("link", { name: "Create a load" }).first().click();
+    await shipper.getByLabel("What are you shipping?").fill(loadName);
+    await chooseCity(shipper, "Pickup city", "Columbus, OH");
+    await chooseCity(shipper, "Delivery city", "Indianapolis, IN");
+    await chooseTime(shipper, "Ready from", 2);
+    await chooseTime(shipper, "Deliver by", 3);
     await shipper.getByRole("button", { name: "Create draft" }).click();
-    await shipper.getByText(`${loadName} (DRAFT)`, { exact: true }).waitFor();
-    await shipper.getByLabel("Description").fill(revisedName);
+    const status = (page, text) => page.getByRole("banner").or(page.locator("main header")).getByRole("status").filter({ hasText: new RegExp(`^${text}$`) });
+    await status(shipper, "Draft").waitFor();
+    const description = shipper.getByLabel("What are you shipping?");
+    assert.equal(await description.inputValue(), loadName);
+    await description.fill(revisedName);
     await shipper.getByRole("button", { name: "Save changes" }).click();
-    await shipper.getByText(`${revisedName} (DRAFT)`, { exact: true }).waitFor();
+    await shipper.getByText("Changes saved").waitFor();
+    assert.equal(await description.inputValue(), revisedName);
     await shipper.getByRole("button", { name: "Publish load" }).click();
-    await shipper.getByText(`${revisedName} (OPEN)`, { exact: true }).waitFor();
+    await status(shipper, "Open").waitFor();
+    await shipper.getByText(revisedName).waitFor();
 
-    await carrier.getByRole("link", { name: "Browse loads" }).click();
-    await carrier.getByRole("link", { name: revisedName }).click();
-    await carrier.getByText(`${revisedName} (OPEN)`, { exact: true }).waitFor();
+    const openLoads = menu(carrier).getByRole("link", { name: "Open loads" });
+    const loadRow = carrier.getByRole("row").filter({ hasText: revisedName });
+    await openLoads.click();
+    await loadRow.getByRole("link").click();
+    await status(carrier, "Open").waitFor();
+    await carrier.getByText(revisedName).waitFor();
     await shipper.getByRole("button", { name: "Cancel load" }).click();
-    await shipper.getByText(`${revisedName} (CANCELLED)`, { exact: true }).waitFor();
-    await carrier.getByRole("link", { name: "Open loads" }).click();
-    await carrier.getByText("No open loads on this page.").waitFor();
+    const confirmation = shipper.getByRole("alertdialog", { name: "Cancel this load?" });
+    await confirmation.getByRole("button", { name: "Keep the load" }).click();
+    await confirmation.waitFor({ state: "hidden" });
+    await status(shipper, "Open").waitFor();
+    await shipper.getByRole("button", { name: "Cancel load" }).click();
+    await confirmation.getByRole("button", { name: "Cancel load" }).click();
+    await status(shipper, "Cancelled").waitFor();
+    await openLoads.click();
+    await carrier.getByRole("heading", { name: "Open loads", level: 1 }).waitFor();
+    await loadRow.waitFor({ state: "detached" });
 
     // Leave the load list while its GET is still reading a response body.
-    await carrier.getByRole("link", { name: "Carrier home" }).click();
-    await carrier.getByRole("heading", { name: "Carrier verification" }).waitFor();
+    await menu(carrier).getByRole("link", { name: "Profile" }).click();
+    await carrier.getByRole("heading", { name: "Profile", level: 1 }).waitFor();
     await carrier.evaluate(() => { window.freightlinkSessionProbe.slowPath = "/api/v1/loads"; });
-    await carrier.getByRole("link", { name: "Browse loads" }).click();
+    await openLoads.click();
     await carrier.waitForFunction(() => {
       const { started, aborted } = window.freightlinkSessionProbe;
       return started > aborted;
     });
-    await carrier.getByRole("link", { name: "Carrier home" }).click();
-    await carrier.getByRole("heading", { name: "Carrier verification" }).waitFor();
+    await menu(carrier).getByRole("link", { name: "Profile" }).click();
+    await carrier.getByRole("heading", { name: "Profile", level: 1 }).waitFor();
     await carrier.waitForFunction(() => {
       const { started, aborted } = window.freightlinkSessionProbe;
       return started >= 2 && started === aborted;
     });
-    await carrier.getByRole("link", { name: "Sign out" }).click();
-    await carrier.getByRole("heading", { name: "Sign out" }).waitFor();
     await carrier.getByRole("button", { name: "Sign out" }).click();
+    await carrier.getByRole("alertdialog", { name: "Sign out of FreightLink?" }).getByRole("button", { name: "Sign out" }).click();
     await carrier.getByRole("heading", { name: "Sign in" }).waitFor();
 
     for (const page of [carrier, admin, shipper]) {
       assert.deepEqual(await page.evaluate(() => window.freightlinkUnhandledRejections), []);
-      assert.equal(await page.locator("[data-nextjs-dialog-overlay], [data-nextjs-toast-errors]").count(), 0);
+      assert.equal(await page.locator("[data-nextjs-dialog-overlay], [data-nextjs-toast-errors], [data-nextjs-error-overlay]").count(), 0);
     }
     assert.deepEqual(errors, []);
   } finally {
