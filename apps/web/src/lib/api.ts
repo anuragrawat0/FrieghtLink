@@ -57,9 +57,12 @@ export async function apiFetch<T>(path: `/${string}`, init: RequestInit = {}): P
   return body;
 }
 
-/** Hears the server's clock again. Any answer carries the time, also one that reports a problem. */
+/** The server's time in milliseconds, from this answer alone. An answer that reports a problem carries it too. */
 export async function askServerTime(signal: AbortSignal) {
-  await requestApi("/health", { signal }, "application/json");
+  const { headers } = await requestApi("/health", { signal }, "application/json");
+  const time = Date.parse(headers.get("Date") ?? "");
+  if (Number.isNaN(time)) throw new Error("The server's time could not be read, so nothing was recorded. Try again.");
+  return time;
 }
 
 export async function apiFetchBlob(path: `/${string}`, init: RequestInit = {}): Promise<Blob> {

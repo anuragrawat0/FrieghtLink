@@ -108,7 +108,9 @@ export function CarrierTracking({ shipment, checkpoints, onCheckpoint, onProof, 
         {inTransit && <>
           <ActionButton data-action="DELIVERY_ARRIVAL" phase={phaseOf("DELIVERY_ARRIVAL")} disabled={busy}
             onClick={() => askToConfirm("Record arrival at delivery?", () => record("DELIVERY_ARRIVAL"))}>{checkpointLabels.DELIVERY_ARRIVAL}</ActionButton>
-          {gpsCount < gpsSteps && <ActionButton data-action="GPS" variant="outline" phase={phaseOf("GPS")} disabled={busy} onClick={() => record("GPS")}>Simulate GPS</ActionButton>}
+          {gpsCount < gpsSteps && <ActionButton data-action="GPS" variant="outline" phase={phaseOf("GPS")} disabled={busy}
+            // The button stays for the next position, so the second click of a double-click would record another one.
+            onClick={({ detail }) => { if (detail <= 1) record("GPS"); }}>Simulate GPS</ActionButton>}
         </>}
         {last === "DELIVERY_ARRIVAL" && <ProofForm samplePhoto={samplePhoto} disabled={busy} phase={phaseOf("PROOF")} onSubmit={upload} />}
       </motion.div>

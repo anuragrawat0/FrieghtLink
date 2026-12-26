@@ -292,6 +292,7 @@ function shipmentRoutes(serverTime) {
   const shipment = { id: ids.shipment, loadId: ids.load, acceptedBidId: ids.bid, acceptedRevision: 1, acceptedRateCents: 100_000, status: "IN_TRANSIT", assignedAt: checkpoints[0].occurredAt,
     deliveryArrivedAt: null, deliveredAt: null, currentEtaAt: new Date(serverTime() + 3_600_000).toISOString(), load: load("Moving pallets", { status: "ASSIGNED" }), proofOfDelivery: null, invoiceId: null };
   return { checkpoints, routes: {
+    "GET /health": () => ({ headers: headers(), json: { data: { status: "ok" } } }),
     "GET /carriers/me": () => ({ headers: headers(), json: { data: { verificationStatus: "APPROVED" } } }),
     [`GET /shipments/${ids.shipment}`]: () => ({ headers: headers(), json: { data: shipment } }),
     [`GET /shipments/${ids.shipment}/checkpoints`]: () => ({ headers: headers(), json: { data: checkpoints, meta: { limit: 100, offset: 0, hasMore: false } } }),
@@ -666,4 +667,126 @@ test("a checkpoint sent right after the laptop wakes up carries the time it is n
   const { occurredAt } = JSON.parse(tab.requests.find(({ key }) => key === checkpointPost).body);
   const behind = Date.now() + slept - Date.parse(occurredAt);
   assert.ok(behind >= 0 && behind < 5_000, `The pickup is dated ${Math.round(behind / 60_000)} minutes too early.`);
+});
+
+for (const [status, code] of [[403, "FORBIDDEN"], [404, "NOT_FOUND"]]) {
+  test(`a delayed prefetch cannot restore a list after a newer ${status}`, { timeout: 30_000 }, async () => {
+    const key = "GET /loads";
+    const tab = await openTab({ socket: true, routes: { [key]: list([load("Withdrawn pallets")]) } });
+    const { page } = tab;
+    await tab.open("/shipper/invoices");
+    await page.getByText("No invoices yet").waitFor();
+    await page.waitForTimeout(500);
+    const release = tab.hold(key);
+    await tab.menu("Loads").click();
+    await page.getByRole("heading", { name: "Loads", level: 1 }).waitFor();
+    await page.waitForTimeout(300);
+    tab.routes[key] = refusal(status, code, "No longer available.");
+    tab.emit(["bid:updated", { loadId: ids.load }]);
+    await page.getByText("No longer available.").waitFor();
+    release();
+    await page.waitForTimeout(300);
+    await tab.menu("Invoices").click();
+    await page.getByText("No invoices yet").waitFor();
+    const finish = tab.hold(key);
+    await tab.watchFor("Withdrawn pallets");
+    await tab.menu("Loads").click();
+    await page.getByRole("heading", { name: "Loads", level: 1 }).waitFor();
+    await page.waitForTimeout(400);
+    finish();
+    await page.getByText("No longer available.").waitFor();
+    assert.equal(await tab.flashes(), 0, "A late success replaced the newer refusal in the cache");
+  });
+}
+
+test("a failed health response without a usable Date cannot stamp pickup with the pre-sleep clock", { timeout: 30_000 }, async () => {
+  // The last sample was 30 minutes ago. Dwell is now 140 minutes, beyond the 120 free minutes.
+  const beforeSleep = () => Date.now() - 30 * 60_000;
+  const mock = shipmentAt("PICKUP_ARRIVAL", beforeSleep);
+  mock.checkpoints[1].occurredAt = new Date(beforeSleep() - 110 * 60_000).toISOString();
+  mock.checkpoints[0].occurredAt = new Date(beforeSleep() - 115 * 60_000).toISOString();
+  mock.shipment.assignedAt = mock.checkpoints[0].occurredAt;
+  mock.shipment.load.pickupReadyAt = mock.shipment.assignedAt;
+  mock.routes["GET /health"] = refusal(503, "SERVICE_UNAVAILABLE", "Unavailable");
+  mock.routes[checkpointPost] = accepted;
+  const tab = await openTab({ role: "CARRIER", routes: mock.routes });
+  const { page } = tab;
+  await tab.open(`/carrier/shipments/${ids.shipment}`);
+  await page.getByRole("button", { name: "Picked up", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click();
+  await page.locator('[aria-label="Record tracking"][aria-busy="false"]').waitFor();
+  assert.equal(tab.count("GET /health"), 1);
+  const posted = tab.requests.find(({ key }) => key === checkpointPost);
+  if (posted) {
+    const dwell = Date.parse(JSON.parse(posted.body).occurredAt) - Date.parse(mock.checkpoints[1].occurredAt);
+    assert.fail(`Missing Date still produced a pickup after ${Math.round(dwell / 60_000)} minutes of dwell`);
+  }
+  await page.getByRole("region", { name: "Record tracking" }).getByRole("alert").waitFor();
+});
+
+test("a double click during a slow clock read and a lost GPS response use just one event", { timeout: 30_000 }, async () => {
+  const mock = shipmentAt("PICKED_UP");
+  mock.routes["GET /health"] = () => ({ headers: { date: new Date().toUTCString() }, json: { data: { status: "ok" } } });
+  mock.routes[checkpointPost] = "drop";
+  const tab = await openTab({ role: "CARRIER", routes: mock.routes });
+  const { page } = tab;
+  const release = tab.hold("GET /health");
+  await tab.open(`/carrier/shipments/${ids.shipment}`);
+  const gps = page.getByRole("button", { name: "Simulate GPS" });
+  await gps.dblclick();
+  await page.waitForTimeout(750);
+  assert.ok(await gps.isDisabled());
+  assert.equal(tab.count("GET /health"), 1);
+  assert.equal(tab.count(checkpointPost), 0);
+  await page.getByRole("link", { name: "View load" }).focus();
+  release();
+  await page.getByRole("region", { name: "Record tracking" }).getByRole("alert").waitFor();
+  assert.equal(await focused(page), "View load");
+  assert.ok(await gps.isEnabled());
+  mock.routes[checkpointPost] = { status: 200, json: { data: {} } };
+  await gps.click();
+  await page.locator('[aria-label="Record tracking"][aria-busy="false"]').waitFor();
+  const posts = tab.requests.filter(({ key }) => key === checkpointPost);
+  assert.equal(posts.length, 2);
+  assert.equal(posts[0].body, posts[1].body);
+  assert.equal(tab.count("GET /health"), 1);
+});
+
+test("a double click on GPS does not create two events when the server answers quickly", { timeout: 30_000 }, async () => {
+  const mock = shipmentAt("PICKED_UP");
+  mock.routes["GET /health"] = () => ({ headers: { date: new Date().toUTCString() }, json: { data: { status: "ok" } } });
+  mock.routes[checkpointPost] = ({ body }) => {
+    mock.checkpoints.push({ id: crypto.randomUUID(), sequence: mock.checkpoints.length + 1, ...JSON.parse(body) });
+    return accepted;
+  };
+  const tab = await openTab({ role: "CARRIER", routes: mock.routes });
+  const { page } = tab;
+  await tab.open(`/carrier/shipments/${ids.shipment}`);
+  const gps = page.getByRole("button", { name: "Simulate GPS" });
+  await gps.dblclick({ delay: 120 });
+  await page.locator('[aria-label="Record tracking"][aria-busy="false"]').waitFor();
+  const keys = tab.requests.filter(({ key }) => key === checkpointPost).map(({ body }) => JSON.parse(body).clientEventId);
+  assert.equal(new Set(keys).size, 1, "One double click recorded multiple GPS events");
+});
+
+test("a rejected time is refreshed on retry after a definitive 422", { timeout: 30_000 }, async () => {
+  const mock = shipmentAt("PICKED_UP");
+  // The server corrects its clock between the sample and the write.
+  let ahead = 60_000;
+  mock.routes["GET /health"] = () => ({ headers: { date: new Date(Date.now() + ahead).toUTCString() }, json: { data: { status: "ok" } } });
+  mock.routes[checkpointPost] = ({ body }) => Date.parse(JSON.parse(body).occurredAt) > Date.now()
+    ? refusal(422, "INVALID_CHECKPOINT_TIME", "Invalid time") : accepted;
+  const tab = await openTab({ role: "CARRIER", routes: mock.routes });
+  const { page } = tab;
+  await tab.open(`/carrier/shipments/${ids.shipment}`);
+  const gps = page.getByRole("button", { name: "Simulate GPS" });
+  await gps.click();
+  await page.getByRole("region", { name: "Record tracking" }).getByRole("alert").waitFor();
+  ahead = 0;
+  await gps.click();
+  await page.locator('[aria-label="Record tracking"][aria-busy="false"]').waitFor();
+  const posts = tab.requests.filter(({ key }) => key === checkpointPost);
+  assert.equal(posts.length, 2);
+  assert.ok(Date.parse(JSON.parse(posts[1].body).occurredAt) <= Date.now(), "Retry still sent the rejected future time");
+  assert.equal(tab.count("GET /health"), 2);
 });
