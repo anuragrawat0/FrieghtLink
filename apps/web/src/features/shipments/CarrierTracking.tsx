@@ -3,14 +3,15 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useRef, useState } from "react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../components/ui/alert-dialog";
-import { serverNow } from "../../lib/server-clock";
 import { ActionButton, type ActionPhase } from "../ui/action-button";
 import { swap } from "../ui/motion";
 import { Notice } from "../ui/presentation";
+import { useNextFocus } from "../ui/use-next-focus";
 import { ProofForm } from "./ProofForm";
 import { checkpointLabels, type Checkpoint, type ShipmentDetail, type TrackingKind } from "./types";
 
-export type CheckpointInput = { clientEventId: string; kind: TrackingKind; occurredAt: string; latitude?: number; longitude?: number };
+/** Whoever sends it adds the time, because only the API knows it. */
+export type CheckpointInput = { clientEventId: string; kind: TrackingKind; latitude?: number; longitude?: number };
 export type WriteResult = { onSuccess: () => void; onError: (failure: unknown) => void };
 
 export function CarrierTracking({ shipment, checkpoints, onCheckpoint, onProof, gpsSteps = 9, samplePhoto }: {
@@ -35,9 +36,13 @@ export function CarrierTracking({ shipment, checkpoints, onCheckpoint, onProof, 
   const blocked = busy || pending !== null;
   const gpsCount = checkpoints.filter((checkpoint) => checkpoint.kind === "GPS").length;
   const { load } = shipment;
+  const inTransit = last === "PICKED_UP" || last === "GPS";
+  const step = inTransit ? "transit" : last;
+  const { area, expect } = useNextFocus(step);
 
   /** Shows progress on the button that started the write, and the error if it fails. */
   function track(action: TrackingKind | "PROOF"): WriteResult {
+    expect(action);
     setActive(action);
     setPhase("busy");
     setError("");
@@ -68,9 +73,7 @@ export function CarrierTracking({ shipment, checkpoints, onCheckpoint, onProof, 
       latitude: coordinate(load.pickupLat, load.deliveryLat, 90),
       longitude: coordinate(load.pickupLng, load.deliveryLng, 180),
     } : {};
-    // The API refuses a time before the last checkpoint or after its own clock.
-    const occurredAt = new Date(Math.max(serverNow(), latestCheckpoint ? Date.parse(latestCheckpoint.occurredAt) : 0)).toISOString();
-    return { clientEventId: crypto.randomUUID(), kind, occurredAt, ...coordinates };
+    return { clientEventId: crypto.randomUUID(), kind, ...coordinates };
   }
 
   function askToConfirm(question: string, proceed: () => void) {
@@ -87,29 +90,25 @@ export function CarrierTracking({ shipment, checkpoints, onCheckpoint, onProof, 
   }
 
   function upload(body: FormData) {
-    askToConfirm("Upload this photo and complete the delivery?", () => {
-      body.set("clientEventId", crypto.randomUUID());
-      onProof(body, track("PROOF"));
-    });
+    askToConfirm("Upload this photo and complete the delivery?", () => onProof(body, track("PROOF")));
   }
 
-  const inTransit = last === "PICKED_UP" || last === "GPS";
   const phaseOf = (action: TrackingKind | "PROOF") => action === active ? phase : "idle";
 
   return <section aria-label="Record tracking" aria-busy={busy} className="grid gap-3">
     {error && <Notice>{error}</Notice>}
     <p role="status" className="sr-only">{busy ? "Recording shipment update…" : ""}</p>
     <AnimatePresence mode="wait" initial={false}>
-      <motion.div key={inTransit ? "transit" : last} className="grid gap-2.5"
+      <motion.div key={step} ref={area} data-step={step} className="grid gap-2.5"
         initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={swap}>
-        {last === "ASSIGNED" && <ActionButton phase={phaseOf("PICKUP_ARRIVAL")} disabled={busy} onClick={() => record("PICKUP_ARRIVAL")}>
+        {last === "ASSIGNED" && <ActionButton data-action="PICKUP_ARRIVAL" phase={phaseOf("PICKUP_ARRIVAL")} disabled={busy} onClick={() => record("PICKUP_ARRIVAL")}>
           {checkpointLabels.PICKUP_ARRIVAL}</ActionButton>}
-        {last === "PICKUP_ARRIVAL" && <ActionButton phase={phaseOf("PICKED_UP")} disabled={busy}
+        {last === "PICKUP_ARRIVAL" && <ActionButton data-action="PICKED_UP" phase={phaseOf("PICKED_UP")} disabled={busy}
           onClick={() => askToConfirm("Record this load as picked up?", () => record("PICKED_UP"))}>{checkpointLabels.PICKED_UP}</ActionButton>}
         {inTransit && <>
-          <ActionButton phase={phaseOf("DELIVERY_ARRIVAL")} disabled={busy}
+          <ActionButton data-action="DELIVERY_ARRIVAL" phase={phaseOf("DELIVERY_ARRIVAL")} disabled={busy}
             onClick={() => askToConfirm("Record arrival at delivery?", () => record("DELIVERY_ARRIVAL"))}>{checkpointLabels.DELIVERY_ARRIVAL}</ActionButton>
-          {gpsCount < gpsSteps && <ActionButton variant="outline" phase={phaseOf("GPS")} disabled={busy} onClick={() => record("GPS")}>Simulate GPS</ActionButton>}
+          {gpsCount < gpsSteps && <ActionButton data-action="GPS" variant="outline" phase={phaseOf("GPS")} disabled={busy} onClick={() => record("GPS")}>Simulate GPS</ActionButton>}
         </>}
         {last === "DELIVERY_ARRIVAL" && <ProofForm samplePhoto={samplePhoto} disabled={busy} phase={phaseOf("PROOF")} onSubmit={upload} />}
       </motion.div>

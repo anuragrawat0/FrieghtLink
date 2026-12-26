@@ -431,3 +431,239 @@ test("a link clicked right after sign-out still leads to the sign-in page", { ti
   if (!page.url().endsWith("/login")) await tab.menu("Invoices").click({ timeout: 1_500 }).catch(() => {});
   await page.getByRole("heading", { name: "Sign in", level: 1 }).waitFor({ timeout: 6_000 });
 });
+
+test("a saved profile replaces what was typed, and a refused save keeps it", { timeout: 60_000 }, async () => {
+  let profile = { id: ids.bid, userId: "u", motorCarrierLicense: null, safetyRating: "SATISFACTORY", verificationStatus: "DRAFT", verificationRevision: 0, verificationSubmittedAt: null,
+    reviewedByUserId: null, reviewedAt: null, reviewNote: null, insurance: { id: "i", mimeType: "application/pdf", sizeBytes: 2_048, uploadedAt: "2026-12-26T08:00:00.000Z" } };
+  const routes = {
+    "GET /carriers/me": () => ({ json: { data: profile } }),
+    // The API stores the license in capitals.
+    "PATCH /carriers/me": ({ body }) => {
+      const sent = JSON.parse(body);
+      profile = { ...profile, ...sent, motorCarrierLicense: sent.motorCarrierLicense.toUpperCase() };
+      return { json: { data: profile } };
+    },
+  };
+  const tab = await openTab({ role: "CARRIER", routes });
+  const { page } = tab;
+  await tab.open("/carrier");
+  const license = page.getByLabel("Motor carrier license");
+  const submit = page.getByRole("button", { name: "Submit for review" });
+  await license.fill("mc-123456");
+  await page.getByRole("button", { name: "Save profile" }).click();
+  await page.getByText("Profile saved").waitFor();
+  assert.equal(await license.inputValue(), "MC-123456");
+  assert.ok(await submit.isEnabled());
+
+  routes["PATCH /carriers/me"] = refusal(409, "LICENSE_IN_USE", "That motor carrier license is already in use.");
+  await license.fill("mc-999");
+  await page.getByRole("button", { name: "Save profile" }).click();
+  await page.getByText("That motor carrier license is already in use.").waitFor();
+  await page.waitForTimeout(300);
+  assert.equal(await license.inputValue(), "mc-999");
+  assert.ok(await submit.isDisabled());
+});
+
+test("ticks and the note reset when the carrier has submitted a changed profile", { timeout: 60_000 }, async () => {
+  const carrier = (revision, license) => ({ json: { data: { carrierProfile: { id: ids.bid, userId: "u", motorCarrierLicense: license, safetyRating: "SATISFACTORY", verificationStatus: "PENDING",
+    verificationRevision: revision, verificationSubmittedAt: "2026-12-26T08:00:00.000Z", reviewedByUserId: null, reviewedAt: null, reviewNote: null, insurance: null },
+    user: { id: "u", role: "CARRIER", displayName: "Carrier under review", email: "c@example.test", createdAt: "2026-12-01T00:00:00.000Z" } } } });
+  const one = `GET /admin/carriers/${ids.bid}`;
+  const routes = { [one]: carrier(1, "MC-1"), [`POST /admin/carriers/${ids.bid}/review`]: refusal(409, "STALE_REVIEW", "The profile has changed.") };
+  const { page, open } = await openTab({ role: "ADMIN", routes });
+  await open(`/admin/carriers/${ids.bid}`);
+  const ticks = page.getByRole("checkbox");
+  const note = page.getByLabel("Note to the carrier");
+  await ticks.first().waitFor();
+  for (const tick of await ticks.all()) await tick.check();
+  await note.fill("About the first submission");
+
+  routes[one] = carrier(2, "MC-2");
+  await page.getByRole("button", { name: "Approve carrier" }).click();
+  await page.getByText("MC-2", { exact: true }).waitFor();
+  assert.equal(await ticks.count(), 3);
+  assert.equal(await page.getByRole("checkbox", { checked: true }).count(), 0);
+  assert.equal(await note.inputValue(), "");
+  // The reason the decision was refused stays, or the reset would look like a fault.
+  await page.waitForTimeout(300);
+  assert.ok(await page.getByText("The profile has changed.").isVisible());
+});
+
+/** Moves a mocked shipment to its next step, as the API would. */
+function advance({ checkpoints, shipment }, kind) {
+  checkpoints.push({ id: `${kind}-${checkpoints.length}`, kind, sequence: checkpoints.length + 1, occurredAt: new Date().toISOString(), latitude: null, longitude: null });
+  if (kind === "PICKED_UP") shipment.status = "IN_TRANSIT";
+  if (kind === "DELIVERY_ARRIVAL") shipment.deliveryArrivedAt = checkpoints.at(-1).occurredAt;
+  if (kind === "DELIVERED") Object.assign(shipment, { status: "DELIVERED", deliveredAt: checkpoints.at(-1).occurredAt, currentEtaAt: null, proofOfDelivery: { mimeType: "image/png" } });
+}
+/** The same shipment, cut back to where it stood right after `last`. */
+function shipmentAt(last, serverTime = () => Date.now()) {
+  const mock = shipmentRoutes(serverTime);
+  mock.checkpoints.splice(mock.checkpoints.findIndex(({ kind }) => kind === last) + 1);
+  mock.shipment = mock.routes[`GET /shipments/${ids.shipment}`]().json.data;
+  if (last !== "PICKED_UP") mock.shipment.status = "ASSIGNED";
+  return mock;
+}
+const proofPost = `POST /shipments/${ids.shipment}/pod`;
+const photo = (name) => ({ name, mimeType: "image/png", buffer: Buffer.from(name) });
+const accepted = { status: 201, json: { data: {} } };
+const focused = (page) => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent ?? "");
+const waitForFocus = (page, name) => page.waitForFunction((text) => {
+  const { activeElement } = document;
+  return activeElement !== document.body && (activeElement.getAttribute("aria-label") ?? activeElement.textContent).startsWith(text);
+}, name);
+
+test("a proof of delivery keeps its event until it is saved or the photo changes", { timeout: 60_000 }, async () => {
+  const mock = shipmentAt("PICKED_UP");
+  advance(mock, "DELIVERY_ARRIVAL");
+  mock.routes[proofPost] = "drop";
+  const tab = await openTab({ role: "CARRIER", routes: mock.routes });
+  const { page } = tab;
+  await page.addInitScript(() => {
+    window.proofEvents = [];
+    const fetch = window.fetch.bind(window);
+    window.fetch = (resource, options) => {
+      if (options?.body instanceof FormData) window.proofEvents.push(options.body.get("clientEventId"));
+      return fetch(resource, options);
+    };
+  });
+  await tab.open(`/carrier/shipments/${ids.shipment}`);
+  const file = page.getByLabel("Proof of delivery photo");
+  async function upload(attempt) {
+    await page.getByRole("button", { name: "Upload proof of delivery" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click();
+    while (tab.count(proofPost) < attempt) await page.waitForTimeout(20);
+    await page.getByRole("alertdialog").waitFor({ state: "detached" });
+  }
+  await file.setInputFiles(photo("dock.png"));
+  await upload(1);
+  await page.getByRole("region", { name: "Record tracking" }).getByRole("alert").waitFor();
+  await upload(2);
+  await page.getByRole("region", { name: "Record tracking" }).getByRole("alert").waitFor();
+  await file.setInputFiles(photo("gate.png"));
+  mock.routes[proofPost] = () => { advance(mock, "DELIVERED"); return accepted; };
+  await upload(3);
+  await page.getByRole("button", { name: "Download proof of delivery" }).waitFor();
+  const [first, retry, changed] = await page.evaluate(() => window.proofEvents);
+  assert.match(first, /^[0-9a-f-]{36}$/);
+  assert.equal(retry, first, "A retry of the same photo is the same event.");
+  assert.notEqual(changed, first, "Another photo is another event.");
+});
+
+test("the keyboard moves on with every step a carrier records", { timeout: 60_000 }, async () => {
+  const mock = shipmentAt("ASSIGNED");
+  mock.routes[checkpointPost] = ({ body }) => { advance(mock, JSON.parse(body).kind); return accepted; };
+  mock.routes[proofPost] = () => { advance(mock, "DELIVERED"); return accepted; };
+  // The API announces each change to the carrier as well, before or after it answers.
+  const tab = await openTab({ role: "CARRIER", routes: mock.routes, socket: true });
+  const { page } = tab;
+  const announce = () => tab.emit(["shipment:updated", { shipmentId: ids.shipment }]);
+  await tab.open(`/carrier/shipments/${ids.shipment}`);
+  await page.getByRole("button", { name: "Arrived at pickup" }).focus();
+  await page.keyboard.press("Enter");
+  await waitForFocus(page, "Picked up");
+  announce();
+
+  async function confirm() {
+    await page.getByRole("alertdialog").waitFor();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Continue" }).focus();
+    await page.keyboard.press("Enter");
+  }
+  await page.keyboard.press("Enter");
+  await confirm();
+  await waitForFocus(page, "Arrived at delivery");
+  // A position leaves its button in place, so the next one is one key away.
+  await page.getByRole("button", { name: "Simulate GPS" }).focus();
+  for (let step = 1; step <= 9; step++) {
+    await page.keyboard.press("Enter");
+    while (tab.count(checkpointPost) < step + 2) await page.waitForTimeout(20);
+    await waitForFocus(page, step < 9 ? "Simulate GPS" : "Arrived at delivery");
+  }
+  await page.keyboard.press("Enter");
+  await confirm();
+  await waitForFocus(page, "Proof of delivery photo");
+  await page.getByLabel("Proof of delivery photo").setInputFiles(photo("dock.png"));
+  await page.getByRole("button", { name: "Upload proof of delivery" }).focus();
+  await page.keyboard.press("Enter");
+  // This time the announcement overtakes the answer.
+  mock.routes[proofPost] = async () => { advance(mock, "DELIVERED"); announce(); await new Promise((resolve) => setTimeout(resolve, 600)); return accepted; };
+  await confirm();
+  await waitForFocus(page, "Download proof of delivery");
+  assert.deepEqual(tab.problems, []);
+});
+
+test("a step recorded somewhere else never moves the keyboard", { timeout: 60_000 }, async () => {
+  const mock = shipmentAt("ASSIGNED");
+  const tab = await openTab({ role: "CARRIER", routes: mock.routes, socket: true });
+  const { page } = tab;
+  await tab.open(`/carrier/shipments/${ids.shipment}`);
+  await page.getByRole("button", { name: "Arrived at pickup" }).waitFor();
+  await page.waitForTimeout(500);
+  await page.getByRole("link", { name: "View load" }).focus();
+  advance(mock, "PICKUP_ARRIVAL");
+  tab.emit(["shipment:updated", { shipmentId: ids.shipment }]);
+  await page.getByRole("button", { name: "Picked up", exact: true }).waitFor();
+  await page.waitForTimeout(400);
+  assert.equal(await focused(page), "View load");
+
+  await page.evaluate(() => document.activeElement.blur());
+  advance(mock, "PICKED_UP");
+  tab.emit(["shipment:updated", { shipmentId: ids.shipment }]);
+  await page.getByRole("button", { name: "Arrived at delivery" }).waitFor();
+  await page.waitForTimeout(400);
+  assert.ok(await page.evaluate(() => document.activeElement === document.body));
+});
+
+test("events that arrive together lead to one read, and the last one is always followed by a read", { timeout: 60_000 }, async () => {
+  let event = 0;
+  const tab = await openTab({ socket: true, routes: { "GET /loads": () => list([load(`State ${event}`)]) } });
+  const { page } = tab;
+  await tab.open("/shipper/loads");
+  await page.getByText("State 0").waitFor();
+  await page.waitForTimeout(600);
+  const update = () => { event += 1; tab.emit(["bid:updated", { loadId: ids.load, bidId: ids.bid, status: "ACTIVE", currentRevision: event }]); };
+
+  let before = tab.count("GET /loads");
+  for (let index = 0; index < 20; index++) update();
+  await page.getByText("State 20").waitFor();
+  await page.waitForTimeout(400);
+  const together = tab.count("GET /loads") - before;
+  assert.ok(together <= 2, `${together} reads for 20 events`);
+
+  // A steady stream still updates the screen while it lasts, and ends on the last state.
+  before = tab.count("GET /loads");
+  for (let index = 0; index < 20; index++) { update(); await page.waitForTimeout(40); }
+  const during = tab.count("GET /loads") - before;
+  assert.ok(during >= 2 && during <= 12, `${during} reads during 20 spread events`);
+  await page.getByText("State 40").waitFor();
+});
+
+test("a checkpoint sent right after the laptop wakes up carries the time it is now", { timeout: 60_000 }, async () => {
+  // The page timer stands still during sleep on macOS and Linux, so only the server's clock moves on here.
+  let slept = 0;
+  const mock = shipmentAt("PICKUP_ARRIVAL", () => Date.now() + slept);
+  mock.routes["GET /health"] = () => ({ headers: { date: new Date(Date.now() + slept).toUTCString() }, json: { data: { status: "ok" } } });
+  mock.routes[checkpointPost] = () => { advance(mock, "PICKED_UP"); return accepted; };
+  const tab = await openTab({ role: "CARRIER", routes: mock.routes });
+  const { page } = tab;
+  await tab.open(`/carrier/shipments/${ids.shipment}`);
+  const pickedUp = page.getByRole("button", { name: "Picked up", exact: true });
+  await pickedUp.waitFor();
+  slept = 3 * 3_600_000;
+  const press = async () => { await pickedUp.click(); await page.getByRole("alertdialog").getByRole("button", { name: "Continue" }).click(); };
+
+  // The network is often still coming back. Without the time, nothing is recorded.
+  const health = mock.routes["GET /health"];
+  mock.routes["GET /health"] = "drop";
+  await press();
+  await page.getByRole("region", { name: "Record tracking" }).getByRole("alert").waitFor();
+  assert.equal(tab.count(checkpointPost), 0);
+
+  mock.routes["GET /health"] = health;
+  await page.getByRole("alertdialog").waitFor({ state: "detached" });
+  await press();
+  while (!tab.count(checkpointPost)) await page.waitForTimeout(20);
+  const { occurredAt } = JSON.parse(tab.requests.find(({ key }) => key === checkpointPost).body);
+  const behind = Date.now() + slept - Date.parse(occurredAt);
+  assert.ok(behind >= 0 && behind < 5_000, `The pickup is dated ${Math.round(behind / 60_000)} minutes too early.`);
+});

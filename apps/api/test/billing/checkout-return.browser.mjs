@@ -39,6 +39,7 @@ async function openInvoice(browser, search, latestPayment) {
     }
     if (path === `${invoicePath}/checkout` && route.request().method() === "POST") {
       state.requests.push("checkout");
+      if (state.checkoutUrl) return route.fulfill({ json: { data: { checkoutUrl: state.checkoutUrl } } });
       await new Promise((resolve) => { state.settle = resolve; });
       state.paid = true;
       return route.fulfill({ status: 409, json: {
@@ -103,4 +104,51 @@ test("a cancelled Checkout stays unpaid, also after a reload, and never asks for
   await state.page.reload();
   await state.assertUnpaid();
   assert.ok(!state.requests.includes("checkout"));
+}));
+
+test("a failed payment is shown after a successful return, and the shipper can try again", { timeout: 60_000 }, () => withBrowser(async (browser) => {
+  const state = await openInvoice(browser, "?checkout=success", { status: "FAILED" });
+  const { page, payment, requests } = state;
+  await payment.getByRole("alert").getByText("The last attempt did not go through. You can try again.").waitFor();
+  await state.assertUnpaid();
+  assert.equal(await page.getByText("Waiting for payment confirmation from Stripe.").count(), 0);
+  // Only the shipper starts another attempt.
+  await page.waitForTimeout(300);
+  assert.ok(!requests.includes("checkout"));
+  await payment.getByRole("button", { name: "Pay with Stripe" }).click();
+  while (!state.settle) await page.waitForTimeout(20);
+  assert.equal(requests.filter((request) => request === "checkout").length, 1);
+  state.settle();
+  await page.getByRole("status").filter({ hasText: /^Paid$/ }).waitFor();
+}));
+
+test("a page the browser restores after Back from Stripe can pay again and reads the invoice again", { timeout: 60_000 }, () => withBrowser(async (browser) => {
+  const state = await openInvoice(browser, "", null);
+  const { page, payment, requests } = state;
+  // An answer without content leaves the page where it is, just as the browser kept it when it left for Stripe.
+  state.checkoutUrl = new URL("/stand-in-for-stripe", origin).href;
+  await page.route(state.checkoutUrl, (route) => route.fulfill({ status: 204 }));
+  await payment.getByRole("button", { name: "Pay with Stripe" }).click();
+  await payment.getByRole("button", { name: "Opening Stripe" }).waitFor();
+  await page.waitForTimeout(500);
+  assert.ok(await payment.getByRole("button").isDisabled());
+
+  const restore = (persisted) => page.evaluate((value) => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: value })), persisted);
+  const reads = () => requests.filter((request) => request !== "checkout").length;
+  const before = reads();
+  await restore(false);
+  await page.waitForTimeout(200);
+  assert.equal(reads(), before, "Only a restored page has to catch up.");
+  await restore(true);
+  const pay = payment.getByRole("button", { name: "Pay with Stripe" });
+  await pay.waitFor();
+  assert.ok(await pay.isEnabled());
+  while (reads() === before) await page.waitForTimeout(20);
+  await pay.click();
+  while (requests.filter((request) => request === "checkout").length < 2) await page.waitForTimeout(20);
+
+  // It may also have been paid in the meantime.
+  state.paid = true;
+  await restore(true);
+  await page.getByRole("status").filter({ hasText: /^Paid$/ }).waitFor();
 }));

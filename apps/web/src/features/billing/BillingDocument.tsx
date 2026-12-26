@@ -33,6 +33,26 @@ function DocumentFact({ label, children }: { label: string; children: ReactNode 
   return <div className="min-w-0"><dt className="text-xs text-ink-muted">{label}</dt><dd className="mt-0.5 font-medium [overflow-wrap:anywhere]">{children}</dd></div>;
 }
 
+/** What each stop cost, in the words of the invoice. */
+const detentionLines = (invoice: InvoiceDetail, origin: Origin) =>
+  invoice.detentionCharges.map((charge) => ({ item: `${stopName[charge.stop]} detention`, basis: basis(charge, origin), cents: charge.amountCents }));
+
+/** The invoice in the space of a side panel, for the carrier, who has no invoice page. */
+export function InvoiceSummary({ invoice, origin }: { invoice: InvoiceDetail; origin: Origin }) {
+  const lines = [{ item: "Accepted rate", basis: `Offer ${origin.acceptedRevision}`, cents: invoice.linehaulCents }, ...detentionLines(invoice, origin)];
+  return <section aria-labelledby="charges" className="panel p-6 tabular-nums">
+    <h2 id="charges" className="text-md font-medium">Invoice</h2>
+    <table className="mt-2 w-full border-separate border-spacing-0">
+      <thead className="sr-only"><tr><th scope="col">Item</th><th scope="col">Amount</th></tr></thead>
+      <tbody>{lines.map(({ item, basis: text, cents }) => <tr key={item} className="group/line *:border-b *:border-line-soft *:py-4 *:align-top *:font-normal last:*:border-b-0">
+        <th scope="row" className="pr-4 text-left"><span className="font-medium">{item}</span><span className="mt-0.5 block text-sm text-ink-muted">{text}</span></th>
+        <td className="text-right">{formatRate(cents)}</td>
+      </tr>)}</tbody>
+    </table>
+    <div className="flex items-baseline justify-between gap-4 border-t border-ink pt-4.5"><span className="font-semibold">Total</span><span className="text-xl font-semibold">{formatRate(invoice.totalCents)}</span></div>
+  </section>;
+}
+
 /** The paper itself: who it is between, what it charges for, and the total. */
 export function BillingDocument({ title, id, badge, record, invoice, origin, facts, total }: {
   title: string; id: string; badge?: ReactNode; record: BillingDisplay; invoice: InvoiceDetail; origin: Origin;
@@ -40,7 +60,7 @@ export function BillingDocument({ title, id, badge, record, invoice, origin, fac
 }) {
   const lines = [
     { item: "Linehaul", basis: `Accepted rate, offer ${origin.acceptedRevision}`, cents: invoice.linehaulCents },
-    ...invoice.detentionCharges.map((charge) => ({ item: `${stopName[charge.stop]} detention`, basis: basis(charge, origin), cents: charge.amountCents })),
+    ...detentionLines(invoice, origin),
   ];
   const side = "px-[clamp(1.5rem,3vw,2.5rem)]";
   const cell = "px-6 py-4.5 text-left font-normal group-last/line:border-b-0 border-b border-line-soft";

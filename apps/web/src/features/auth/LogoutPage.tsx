@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { getAccessToken } from "../../lib/session";
 import { useRequestScope } from "../../lib/use-request-scope";
 import { Brand } from "../ui/brand";
-import { rolePages, type User } from "./session";
+import { endSession, rolePages, type User } from "./session";
 import { SignOutDialog } from "./SignOutDialog";
 
 /** The same dialog as in the app, for anyone who opens /logout directly. */
@@ -26,7 +26,7 @@ export function LogoutPage() {
   return <main className="min-h-dvh p-6">
     <Link href="/" className="inline-flex rounded-lg" aria-label="FreightLink home"><Brand /></Link>
     <h1 className="sr-only">Sign out</h1>
-    <SignOutDialog open={open} account={user && { name: user.displayName, detail: rolePages[user.role].title }}
+    <SignOutDialog open={open} onSignOut={() => { endSession(); router.replace("/login"); }} account={user && { name: user.displayName, detail: rolePages[user.role].title }}
       onOpenChange={(next) => { setOpen(next); if (!next && getAccessToken()) router.replace(user ? rolePages[user.role].home : "/"); }} />
   </main>;
 }

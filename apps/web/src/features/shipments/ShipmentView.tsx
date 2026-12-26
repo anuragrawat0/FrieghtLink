@@ -69,10 +69,12 @@ function Arrival({ shipment, checkpoints }: { shipment: ShipmentDetail; checkpoi
 }
 
 /** The tracking screen itself. It fetches nothing, so the landing page can run it on sample data. */
-export function ShipmentView({ shipment, checkpoints, back, facts, children, notice, placeName }: {
+export function ShipmentView({ shipment, checkpoints, back, facts, children, aside, notice, placeName }: {
   shipment: ShipmentDetail; checkpoints: Checkpoint[]; 
   /** Left out for sample data, where the label says so instead. */
   back?: { href: string; label: string }; facts?: ReactNode; children?: ReactNode; notice?: ReactNode;
+  /** A panel of its own, between the next action and the timeline. */
+  aside?: ReactNode;
   placeName?: PlaceName;
 }) {
   const { load } = shipment;
@@ -107,6 +109,7 @@ export function ShipmentView({ shipment, checkpoints, back, facts, children, not
           <Arrival shipment={shipment} checkpoints={checkpoints} />
           {children && <div className="mt-6">{children}</div>}
         </section>
+        {aside}
         <section aria-label="Timeline" className="panel flex-1 p-6">
           <Subtitle className="mb-4.5 text-[1rem] font-semibold tracking-[-0.01em]">Timeline</Subtitle>
           <ShipmentTimeline checkpoints={checkpoints} placeName={placeName} />

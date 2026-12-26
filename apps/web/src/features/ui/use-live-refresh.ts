@@ -1,18 +1,22 @@
 import { useEffect } from "react";
+import { gather } from "../../lib/gather";
 import { connectSocket } from "../../lib/socket";
 import { useKeptQuery, type Screen } from "./use-kept-query";
 
-/** Runs on reconnect and on every named event. `events` must keep its identity between renders. */
+/** Runs on reconnect and after the named events, once for those that arrive together. `events` must keep its identity between renders. */
 export function useLiveEvents(onChange: () => void, events: readonly string[], loadId?: string) {
   useEffect(() => {
     const socket = connectSocket();
+    // A new `onChange` means that the screen asked for something else and is reading it already, so what was waiting can go.
+    const changed = gather(onChange);
     function onEvent(event?: { loadId?: string }) {
-      if (!loadId || !event?.loadId || event.loadId === loadId) onChange();
+      if (!loadId || !event?.loadId || event.loadId === loadId) changed();
     }
-    socket.on("connect", onChange);
+    socket.on("connect", changed);
     for (const name of events) socket.on(name, onEvent);
     return () => {
-      socket.off("connect", onChange);
+      changed.cancel();
+      socket.off("connect", changed);
       for (const name of events) socket.off(name, onEvent);
     };
   }, [events, loadId, onChange]);

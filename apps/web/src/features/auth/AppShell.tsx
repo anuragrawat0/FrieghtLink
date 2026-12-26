@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Button } from "../../components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "../../components/ui/sheet";
+import { gather } from "../../lib/gather";
 import { connectSocket } from "../../lib/socket";
 import { useRequestScope } from "../../lib/use-request-scope";
 import { Brand } from "../ui/brand";
@@ -33,10 +34,12 @@ function useVerification(user: User | undefined) {
   useEffect(() => {
     if (!isCarrier) return;
     const socket = connectSocket();
-    socket.on("connect", refresh).on("carrier:verificationChanged", refresh);
+    const changed = gather(refresh);
+    socket.on("connect", changed).on("carrier:verificationChanged", changed);
     refresh();
     return () => {
-      socket.off("connect", refresh).off("carrier:verificationChanged", refresh);
+      socket.off("connect", changed).off("carrier:verificationChanged", changed);
+      changed.cancel();
       cancel();
     };
   }, [isCarrier, refresh, cancel]);
@@ -63,7 +66,7 @@ function ConnectionState() {
   </span>;
 }
 
-export function AppShell({ role, user, children }: { role: Role; user?: User; children?: ReactNode }) {
+export function AppShell({ role, user, onSignOut, children }: { role: Role; user?: User; onSignOut: () => void; children?: ReactNode }) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -99,6 +102,6 @@ export function AppShell({ role, user, children }: { role: Role; user?: User; ch
     <main id="content" tabIndex={-1} className="min-w-0 p-[clamp(1.25rem,3.4vw,3rem)] outline-none">
       <div className="mx-auto max-w-290">{children}</div>
     </main>
-    <SignOutDialog open={signingOut} onOpenChange={setSigningOut} account={sidebar.account} />
+    <SignOutDialog open={signingOut} onOpenChange={setSigningOut} onSignOut={onSignOut} account={sidebar.account} />
   </div>;
 }

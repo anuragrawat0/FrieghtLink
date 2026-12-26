@@ -55,7 +55,7 @@ All of it fits the current API. Do not add endpoints.
 ## Feel
 
 - **Buttons are flat.** 40 px, radius 10, weight 500. Hover changes the fill, press scales to 0.98. No gradient, glow, lift or inner highlight.
-- **One border per field.** The border itself changes colour: `#C3CBD6` at rest, `#0B5FFF` on focus, `#C9372C` on error, plus a 3 px ring at 16% that touches it. Same radius on both. Never add an outline with an offset around a bordered field. Buttons and links keep the 2 px offset outline.
+- **One border per field.** The border itself changes colour: `#87919E` at rest (3.2:1 on white), `#6B7686` under the pointer on picker buttons, `#0B5FFF` on focus, `#C9372C` on error, plus a 3 px ring at 16% that touches it. Same radius on both. Never add an outline with an offset around a bordered field. Buttons and links keep the 2 px offset outline.
 - **Cards are quiet.** A 1 px ring plus a faint shadow. Larger shadows only on popovers, dialogs and the landing demo.
 - **Weight 500 for headings, 600 for figures.** Size and space carry the hierarchy.
 - **Space first.** App content is at most 1160 px wide with 48 px page padding and 18 px row padding. If a screen feels full, remove something before shrinking anything.

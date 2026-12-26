@@ -64,15 +64,17 @@ export function useKeptQuery<Q, T>(source: Source<Q, T>, first: Q | (() => Q)) {
   });
   const [retrying, setRetrying] = useState(false);
   const loading = useRef(false);
-  const waiting = useRef<(() => void)[]>([]);
+  const waiting = useRef<((read: boolean) => void)[]>([]);
   const { run, cancel } = useRequestScope();
 
   const refresh = useCallback(() => {
     const key = keyOf(source, asked);
     const joined = early.get(earlyKey(key)) as Promise<T> | undefined;
+    let read = false;
     loading.current = true;
     run((signal) => joined ? joined.catch(() => readAndKeep(source, asked, signal)) : readAndKeep(source, asked, signal), {
       onSuccess: (value) => {
+        read = true;
         setShown((current) => ({ key, query: asked, value, kept: current?.key === key && current.kept }));
         setFailure(undefined);
       },
@@ -83,14 +85,14 @@ export function useKeptQuery<Q, T>(source: Source<Q, T>, first: Q | (() => Q)) {
       onSettled: () => {
         loading.current = false;
         setRetrying(false);
-        for (const done of waiting.current.splice(0)) done();
+        for (const done of waiting.current.splice(0)) done(read);
       },
     });
   }, [asked, run, source]);
   useEffect(refresh, [refresh]);
 
-  /** Reads again after a write. `done` runs once the result is on screen, or could not be read. */
-  const update = useCallback((done: () => void) => { waiting.current.push(done); refresh(); }, [refresh]);
+  /** Reads again after a write. `done` runs once the result is on screen, or with `false` if it could not be read. */
+  const update = useCallback((done: (read: boolean) => void) => { waiting.current.push(done); refresh(); }, [refresh]);
   const poll = useCallback(() => { if (!loading.current) refresh(); }, [refresh]);
   /** Drops the read in progress, which a write is about to overtake. */
   const stop = useCallback(() => { loading.current = false; cancel(); }, [cancel]);

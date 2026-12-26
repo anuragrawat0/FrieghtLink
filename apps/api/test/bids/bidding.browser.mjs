@@ -292,6 +292,15 @@ test("negotiates and tracks a load live from posting through POD and invoice", {
       await invoice.getByText("$1,150.50").waitFor();
       await invoice.getByText("Issued", { exact: true }).waitFor();
     }
+    // The carrier reads what the load earned on the shipment itself, and the shipper on the invoice.
+    async function assertCharges() {
+      const charges = winner.getByRole("region", { name: "Invoice" });
+      for (const [item, amount] of [["Accepted rate", "$1,150.50"], ["Pickup detention", "$0.00"], ["Delivery detention", "$0.00"]]) {
+        await charges.getByRole("row").filter({ has: winner.getByRole("rowheader", { name: new RegExp(`^${item}`) }) }).getByText(amount, { exact: true }).waitFor();
+      }
+      await charges.getByText("Total", { exact: true }).locator("..").getByText("$1,150.50", { exact: true }).waitFor();
+    }
+    await assertCharges();
     await eta.waitFor({ state: "detached" });
     const downloadPromise = shipper.waitForEvent("download");
     await shipper.getByRole("button", { name: "Download proof of delivery" }).click();
@@ -306,6 +315,7 @@ test("negotiates and tracks a load live from posting through POD and invoice", {
     await menu(winner).getByRole("link", { name: "Shipments" }).click();
     await rowLink(winner).click();
     await winner.waitForURL(`**/carrier/shipments/${shipmentIds[0]}`);
+    await assertCharges();
     await winner.getByRole("link", { name: "View load" }).click();
     await loadStatus(winner, "Completed").waitFor();
     await winner.getByRole("link", { name: "View shipment" }).waitFor();

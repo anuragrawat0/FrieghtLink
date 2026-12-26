@@ -1,11 +1,13 @@
 import { useEffect } from "react";
+import { gather } from "../../lib/gather";
 import { connectSocket } from "../../lib/socket";
 
-/** Joins one shipment's room. Reads on every join, then calls `onUpdate` for each change. Both callbacks must keep their identity. */
+/** Joins one shipment's room. Reads on every join, then calls `onUpdate` once for the changes that arrive together. Both callbacks must keep their identity. */
 export function useShipmentRoom(shipmentId: string, refresh: () => void, onUpdate: () => void = refresh) {
   useEffect(() => {
     const socket = connectSocket();
     const room = { shipmentId };
+    const changed = gather(onUpdate);
     let active = true;
     let joined = false;
 
@@ -17,7 +19,7 @@ export function useShipmentRoom(shipmentId: string, refresh: () => void, onUpdat
       });
     }
     function onEvent(event: { shipmentId: string }) {
-      if (joined && event.shipmentId === shipmentId.toLowerCase()) onUpdate();
+      if (joined && event.shipmentId === shipmentId.toLowerCase()) changed();
     }
     function onDisconnect() { joined = false; }
 
@@ -26,6 +28,8 @@ export function useShipmentRoom(shipmentId: string, refresh: () => void, onUpdat
 
     return () => {
       active = false;
+      // `onUpdate` may also refresh what stays on screen, so a change that is still waiting counts.
+      changed.flush();
       socket.off("connect", subscribe).off("disconnect", onDisconnect).off("shipment:updated", onEvent).off("invoice:updated", onEvent);
       if (socket.connected) socket.emit("shipment:unsubscribe", room, () => {});
     };

@@ -8,7 +8,8 @@ import { FileDrop, fileSize } from "../ui/file-drop";
 const maxBytes = 5 * 1024 * 1024;
 
 export function ProofForm({ disabled, phase, onSubmit, samplePhoto }: { disabled: boolean; samplePhoto?: string; phase: ActionPhase; onSubmit: (body: FormData) => void }) {
-  const [photo, setPhoto] = useState<{ url: string; name: string; size: number }>();
+  // The API may have saved an upload whose answer never arrived. The same photo stays the same event, so a retry finds it.
+  const [photo, setPhoto] = useState<{ url: string; name: string; size: number; eventId: string }>();
   const [problem, setProblem] = useState("");
   useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.url); }, [photo]);
 
@@ -18,13 +19,15 @@ export function ProofForm({ disabled, phase, onSubmit, samplePhoto }: { disabled
       : file.size > maxBytes ? `This photo is ${fileSize(file.size)}. The limit is 5 MB.` : "";
     if (issue) input.value = "";
     setProblem(issue);
-    setPhoto(file && !issue ? { url: URL.createObjectURL(file), name: file.name, size: file.size } : undefined);
+    setPhoto(file && !issue ? { url: URL.createObjectURL(file), name: file.name, size: file.size, eventId: crypto.randomUUID() } : undefined);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!photo && !samplePhoto) { setProblem("Choose the delivery photo first."); return; }
-    onSubmit(new FormData(event.currentTarget));
+    const body = new FormData(event.currentTarget);
+    if (photo) body.set("clientEventId", photo.eventId);
+    onSubmit(body);
   }
 
   return <form onSubmit={submit} noValidate className="grid gap-2.5">
@@ -35,6 +38,6 @@ export function ProofForm({ disabled, phase, onSubmit, samplePhoto }: { disabled
         "aria-invalid": Boolean(problem), "aria-describedby": problem ? "proof-problem" : undefined, onChange: (event) => choose(event.currentTarget),
       }} />
     {problem && <p id="proof-problem" role="alert" className="text-sm text-bad">{problem}</p>}
-    <ActionButton type="submit" phase={phase} disabled={disabled}>Upload proof of delivery</ActionButton>
+    <ActionButton type="submit" data-action="PROOF" phase={phase} disabled={disabled}>Upload proof of delivery</ActionButton>
   </form>;
 }

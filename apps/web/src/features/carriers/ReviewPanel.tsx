@@ -65,11 +65,14 @@ function CheckItem({ title, value, children }: { title: string; value: ReactNode
   </label></li>;
 }
 
-/** Mounted once for each carrier, so a note or a tick never carries over to the next one. */
-function Review({ carrier: { carrierProfile: profile, user }, stale, next, onDecided }: { carrier: AdminCarrier; stale: boolean; next?: { id: string; name: string }; onDecided: (done?: () => void) => void }) {
+/** Mounted once for each submission of each carrier, so a note or a tick never carries over to details nobody has checked. */
+function Review({ carrier: { carrierProfile: profile, user }, stale, next, error, setError, onDecided }: {
+  carrier: AdminCarrier; stale: boolean; next?: { id: string; name: string }; onDecided: (done?: () => void) => void;
+  /** Held outside, because the reason a decision was refused has to outlive the submission it was about. */
+  error: string; setError: (text: string) => void;
+}) {
   const [note, setNote] = useState("");
   const [noteError, setNoteError] = useState("");
-  const [error, setError] = useState("");
   const [active, setActive] = useState<Decision>();
   const [phase, setPhase] = useState<ActionPhase>("idle");
   const { json } = useRequestScope();
@@ -125,6 +128,7 @@ function Review({ carrier: { carrierProfile: profile, user }, stale, next, onDec
 
 export function ReviewPanel({ id, next, onDecided }: { id: string; next?: { id: string; name: string }; onDecided: () => void }) {
   const { shown, error, blocked, pending, ask, update, retry, retrying } = useKeptQuery(carrierSource, id);
+  const [refusal, setRefusal] = useState({ id, text: "" });
   useEffect(() => ask(id));
 
   if (blocked) return <RetryPanel title="This carrier did not open" message={errorMessage(error, "Could not load the carrier profile.")} retry={retry} retrying={retrying} />;
@@ -132,7 +136,8 @@ export function ReviewPanel({ id, next, onDecided }: { id: string; next?: { id: 
   return <>
     {error !== undefined && <Notice className="mb-4" retry={retry}>{errorMessage(error, "Could not update this carrier.")}</Notice>}
     <Waiting on={pending}><Crossfade id={shown.key}>
-      <Review carrier={shown.value} stale={pending} next={next} onDecided={(done = () => {}) => { update(done); onDecided(); }} />
+      <Review key={shown.value.carrierProfile.verificationRevision} carrier={shown.value} stale={pending} next={next}
+        error={refusal.id === shown.query ? refusal.text : ""} setError={(text) => setRefusal({ id: shown.query, text })} onDecided={(done = () => {}) => { update(done); onDecided(); }} />
     </Crossfade></Waiting>
   </>;
 }

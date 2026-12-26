@@ -2,7 +2,7 @@
 
 import { MotionConfig } from "motion/react";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Toaster } from "../../components/ui/sonner";
 import { ApiError } from "../../lib/api";
 import { markStale } from "../../lib/kept";
@@ -25,8 +25,12 @@ export function RoleHome({ role, children }: { role: Role; children?: ReactNode 
   const router = useRouter();
   const [user, setUser] = useState<User>();
   const [error, setError] = useState("");
-  const [expired, setExpired] = useState(false);
+  const [ended, setEnded] = useState(false);
   const { json, cancel } = useRequestScope();
+  const leave = useCallback(() => {
+    setEnded(true);
+    endSession();
+  }, []);
 
   useEffect(() => {
     const token = getAccessToken();
@@ -72,10 +76,7 @@ export function RoleHome({ role, children }: { role: Role; children?: ReactNode 
     }
 
     // Any request can be the first to learn that the token has expired.
-    const unwatch = onSessionExpired(() => {
-      setExpired(true);
-      endSession();
-    });
+    const unwatch = onSessionExpired(leave);
     refreshSession();
     window.addEventListener("focus", refreshSession);
     return () => {
@@ -87,13 +88,13 @@ export function RoleHome({ role, children }: { role: Role; children?: ReactNode 
       socket?.off("disconnect", onDisconnect);
       cancel();
     };
-  }, [role, router, json, cancel]);
+  }, [role, router, json, cancel, leave]);
 
-  if (expired || (!user && !error)) return <main>{expired && <ToSignIn />}<p role="status">Checking your session…</p></main>;
+  if (ended || (!user && !error)) return <main>{ended && <ToSignIn />}<p role="status">{ended ? "Signing out…" : "Checking your session…"}</p></main>;
 
   const allowed = user?.role === role;
   return <MotionConfig reducedMotion="user">
-    <AppShell role={role} user={allowed ? user : undefined}>
+    <AppShell role={role} user={allowed ? user : undefined} onSignOut={leave}>
       {error && <Notice className="mb-6">{error}</Notice>}
       {allowed && children}
     </AppShell>

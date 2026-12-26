@@ -57,6 +57,11 @@ export async function apiFetch<T>(path: `/${string}`, init: RequestInit = {}): P
   return body;
 }
 
+/** Hears the server's clock again. Any answer carries the time, also one that reports a problem. */
+export async function askServerTime(signal: AbortSignal) {
+  await requestApi("/health", { signal }, "application/json");
+}
+
 export async function apiFetchBlob(path: `/${string}`, init: RequestInit = {}): Promise<Blob> {
   const response = await requestApi(path, init, "*/*");
   if (!response.ok) throw apiError(response, await readJson(response));

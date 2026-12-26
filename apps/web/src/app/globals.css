@@ -30,7 +30,7 @@
   --line: #e4e7ec;
   --line-soft: #edf0f3;
   --line-strong: #cbd2db;
-  --line-control: #c3cbd6;
+  --line-control: #87919e;
   --rail: #e1e6ec;
   --marker: #9aa7b7;
   --route-ahead: #7d8fa6;
@@ -276,7 +276,7 @@
   --halo: transparent;
   box-shadow: 0 0 0 1px var(--edge), 0 0 0 4px var(--halo), 0 1px 2px rgb(11 15 20 / 0.05);
   transition: box-shadow 150ms ease-out, background-color 150ms ease-out;
-  &:is(button:enabled, label):hover { --edge: #aeb8c5; }
+  &:is(button:enabled, label):hover { --edge: #6b7686; }
   &:has(> :checked) { --edge: var(--cobalt); }
   &:focus-visible, &:has(:focus-visible), &[aria-expanded="true"] {
     --edge: var(--cobalt); --halo: rgb(11 95 255 / 0.16);

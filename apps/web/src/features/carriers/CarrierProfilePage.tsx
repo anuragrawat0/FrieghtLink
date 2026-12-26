@@ -92,13 +92,13 @@ export function CarrierProfilePage() {
   const [phase, setPhase] = useState<ActionPhase>("idle");
   const upload = useRef<HTMLFormElement>(null);
   const { json: write } = useRequestScope();
-  const send = useCallback((action: Action, path: `/${string}`, init: RequestInit, onDone?: () => void) => {
+  const send = useCallback((action: Action, path: `/${string}`, init: RequestInit, onDone?: (saved: CarrierProfile, read: boolean) => void) => {
     setActive(action);
     setPhase("busy");
     setFailure(undefined);
-    write(path, {
+    write<CarrierProfile>(path, {
       init,
-      onSuccess: () => update(() => { setPhase("idle"); onDone?.(); }),
+      onSuccess: ({ data }) => update((read) => { setPhase("idle"); onDone?.(data, read); }),
       onError: (problem) => {
         setPhase("idle");
         setFailure({ action, field: problem instanceof ApiError && problem.code === "LICENSE_IN_USE" ? "license" : undefined, text: errorMessage(problem, "Could not update your profile.") });
@@ -127,7 +127,12 @@ export function CarrierProfilePage() {
     event.preventDefault();
     if (!typed.trim()) { setFailure({ action: "save", field: "license", text: "Enter your motor carrier license." }); event.currentTarget.querySelector("input")?.focus(); return; }
     if (!picked) { setFailure({ action: "save", field: "rating", text: "Select a safety rating." }); return; }
-    send("save", "/carriers/me", { method: "PATCH", body: JSON.stringify({ motorCarrierLicense: typed.trim(), safetyRating: picked }) }, () => toast.success("Profile saved"));
+    send("save", "/carriers/me", { method: "PATCH", body: JSON.stringify({ motorCarrierLicense: typed.trim(), safetyRating: picked }) }, (saved, read) => {
+      // The API may write the license differently. The form follows the profile again, or this answer if the profile could not be read.
+      setLicense(read ? undefined : saved.motorCarrierLicense ?? undefined);
+      setRating(read ? undefined : saved.safetyRating ?? undefined);
+      toast.success("Profile saved");
+    });
   }
 
   function choose(input: HTMLInputElement) {
