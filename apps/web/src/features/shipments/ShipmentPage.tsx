@@ -4,9 +4,8 @@ import { Download } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useRef, useState } from "react";
 import { Button } from "../../components/ui/button";
-import { apiFetch, askServerTime } from "../../lib/api";
+import { ApiError, apiFetch, askServerTime } from "../../lib/api";
 import { know } from "../../lib/kept";
-import { serverNow } from "../../lib/server-clock";
 import { useRequestScope } from "../../lib/use-request-scope";
 import { formatRate, type Bid } from "../bids/types";
 import { InvoiceSummary } from "../billing/BillingDocument";
@@ -84,17 +83,23 @@ export function ShipmentPage({ shipmentId, role }: { shipmentId: string; role: S
   }
 
   /**
-   * Dates the checkpoint just before it is sent. The clock is asked for again each time, because the estimate falls
-   * behind while a laptop sleeps, and the time decides the detention fee. A retry keeps the time of the first attempt.
+   * Dates the checkpoint just before it is sent. The server is asked for the time, because the page's estimate falls
+   * behind while a laptop sleeps, and the time decides the detention fee. The API may have saved an event whose answer
+   * was lost, so a retry keeps the time of the first attempt. Only a refused time is certain to be unsaved.
    */
   async function record(checkpoint: CheckpointInput, last: Checkpoint | undefined, signal: AbortSignal) {
     if (stamped.current?.clientEventId !== checkpoint.clientEventId) {
-      await askServerTime(signal);
+      const now = await askServerTime(signal);
       // The API refuses a time before the last checkpoint or after its own clock.
-      const occurredAt = new Date(Math.max(serverNow(), last ? Date.parse(last.occurredAt) : 0)).toISOString();
+      const occurredAt = new Date(Math.max(now, last ? Date.parse(last.occurredAt) : 0)).toISOString();
       stamped.current = { ...checkpoint, occurredAt };
     }
-    return apiFetch(`/shipments/${shipmentId}/checkpoints`, { method: "POST", body: JSON.stringify(stamped.current), signal });
+    try {
+      return await apiFetch(`/shipments/${shipmentId}/checkpoints`, { method: "POST", body: JSON.stringify(stamped.current), signal });
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.status === 422 && failure.code === "INVALID_CHECKPOINT_TIME") stamped.current = null;
+      throw failure;
+    }
   }
 
   function uploadProof(body: FormData, { onSuccess, onError }: WriteResult) {

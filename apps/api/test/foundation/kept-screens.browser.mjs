@@ -292,6 +292,7 @@ function shipmentRoutes(serverTime) {
   const shipment = { id: ids.shipment, loadId: ids.load, acceptedBidId: ids.bid, acceptedRevision: 1, acceptedRateCents: 100_000, status: "IN_TRANSIT", assignedAt: checkpoints[0].occurredAt,
     deliveryArrivedAt: null, deliveredAt: null, currentEtaAt: new Date(serverTime() + 3_600_000).toISOString(), load: load("Moving pallets", { status: "ASSIGNED" }), proofOfDelivery: null, invoiceId: null };
   return { checkpoints, routes: {
+    "GET /health": () => ({ headers: headers(), json: { data: { status: "ok" } } }),
     "GET /carriers/me": () => ({ headers: headers(), json: { data: { verificationStatus: "APPROVED" } } }),
     [`GET /shipments/${ids.shipment}`]: () => ({ headers: headers(), json: { data: shipment } }),
     [`GET /shipments/${ids.shipment}/checkpoints`]: () => ({ headers: headers(), json: { data: checkpoints, meta: { limit: 100, offset: 0, hasMore: false } } }),

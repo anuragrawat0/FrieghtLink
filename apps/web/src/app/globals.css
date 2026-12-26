@@ -345,6 +345,9 @@ body > main > p[role="status"]:only-child { animation: fade-in 200ms 500ms both;
   }
 }
 
+/* A signed-in page that was left. Without its transitions, nothing in it can fade out after it is restored. */
+[data-left], [data-left] *, [data-left] ::before, [data-left] ::after { visibility: hidden !important; transition: none !important; }
+
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation-duration: 0.01ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
   .late { animation-delay: 200ms !important; }

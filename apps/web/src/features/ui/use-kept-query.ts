@@ -14,17 +14,19 @@ const keyOf = <Q, T>({ name }: Source<Q, T>, query: Q) => `${name} ${JSON.string
 /** The reader may not see this, or it is gone. Whatever was shown before has to go too. */
 const isDenied = (error: unknown) => error instanceof ApiError && (error.status === 403 || error.status === 404);
 
-async function readAndKeep<Q, T>(source: Source<Q, T>, query: Q, signal: AbortSignal) {
+/** Ends with the answer that counts, so a screen never shows a late one either, whether it started this read or joined it. */
+async function readAndKeep<Q, T>(source: Source<Q, T>, query: Q, signal: AbortSignal): Promise<T> {
   const keep = keeper();
-  const key = keyOf(source, query);
+  let answer: { value?: T; error?: unknown };
   try {
-    const value = await source.read(query, signal);
-    keep(key, { value });
-    return value;
+    answer = { value: await source.read(query, signal) };
   } catch (error) {
-    if (isDenied(error)) keep(key, { error });
-    throw error;
+    if (!isDenied(error)) throw error;
+    answer = { error };
   }
+  const { value, error } = keep(keyOf(source, query), answer);
+  if (error !== undefined) throw error;
+  return value as T;
 }
 
 const early = new Map<string, Promise<unknown>>();
@@ -90,6 +92,12 @@ export function useKeptQuery<Q, T>(source: Source<Q, T>, first: Q | (() => Q)) {
     });
   }, [asked, run, source]);
   useEffect(refresh, [refresh]);
+  // A page that the browser restores is as old as the moment it was left.
+  useEffect(() => {
+    const onPageShow = ({ persisted }: PageTransitionEvent) => { if (persisted) refresh(); };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, [refresh]);
 
   /** Reads again after a write. `done` runs once the result is on screen, or with `false` if it could not be read. */
   const update = useCallback((done: (read: boolean) => void) => { waiting.current.push(done); refresh(); }, [refresh]);

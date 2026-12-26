@@ -21,6 +21,9 @@ function ToSignIn() {
   return null;
 }
 
+/** Hides the whole document, with its dialogs and toasts. See globals.css. */
+const hide = (hidden: boolean) => document.documentElement.toggleAttribute("data-left", hidden);
+
 export function RoleHome({ role, children }: { role: Role; children?: ReactNode }) {
   const router = useRouter();
   const [user, setUser] = useState<User>();
@@ -75,14 +78,34 @@ export function RoleHome({ role, children }: { role: Role; children?: ReactNode 
       });
     }
 
+    // The browser can keep this page as it is and restore it on Back, even after someone signed out on another page. It
+    // is hidden before it is kept, so nothing shows before the token has been checked.
+    const onPageHide = () => hide(true);
+    function onPageShow(event: PageTransitionEvent) {
+      if (!event.persisted) return;
+      if (getAccessToken() !== token) {
+        // The screens inside listen too, and must not read anything for whoever is signed in now.
+        event.stopImmediatePropagation();
+        window.location.replace("/login");
+        return;
+      }
+      hide(false);
+      markStale();
+      refreshSession();
+    }
+
     // Any request can be the first to learn that the token has expired.
     const unwatch = onSessionExpired(leave);
     refreshSession();
     window.addEventListener("focus", refreshSession);
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("pageshow", onPageShow);
     return () => {
       unwatch();
       socket?.offAny(markStale).off("connect", markStale);
       window.removeEventListener("focus", refreshSession);
+      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("pageshow", onPageShow);
       socket?.off("connect", refreshSession);
       socket?.off("connect_error", onConnectError);
       socket?.off("disconnect", onDisconnect);

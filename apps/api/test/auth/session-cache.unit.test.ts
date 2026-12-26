@@ -118,3 +118,25 @@ it("does not count an answer as current when something changed while it was bein
   await read;
   expect(tab.shown()).toMatchObject({ value: [{ id: "read before the write" }], stale: true });
 });
+
+it("lets the read that started last decide, whichever answer arrives last", async () => {
+  const { answers } = heldFetch();
+  const tab = await openTab();
+  tab.setAccessToken("token-a");
+  // A screen that joins the early read gets what that read ends with.
+  const [first, second] = [tab.open(), tab.open()];
+  answers[1](refusal(403, "FORBIDDEN"));
+  await expect(second).rejects.toMatchObject({ status: 403 });
+  answers[0](ok("withdrawn load"));
+  await expect(first).rejects.toMatchObject({ status: 403 });
+  expect(tab.shown()?.value).toBeUndefined();
+
+  tab.forget();
+  const [third, fourth] = [tab.open(), tab.open()];
+  answers[3](ok("restored load"));
+  await fourth;
+  answers[2](refusal(404, "NOT_FOUND"));
+  await third;
+  expect(tab.shown()).toMatchObject({ value: [{ id: "restored load" }] });
+  expect(tab.shown()?.error).toBeUndefined();
+});
