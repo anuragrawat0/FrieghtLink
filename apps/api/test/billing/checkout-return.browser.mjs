@@ -152,3 +152,27 @@ test("a page the browser restores after Back from Stripe can pay again and reads
   await restore(true);
   await page.getByRole("status").filter({ hasText: /^Paid$/ }).waitFor();
 }));
+
+test("Back from a separate checkout document refreshes the real history entry", { timeout: 30_000 }, async () => {
+  assert.ok(["localhost", "127.0.0.1"].includes(origin.hostname));
+  const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? "playwright");
+  const browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE_PATH, ignoreDefaultArgs: ["--disable-back-forward-cache"] });
+  try {
+    const state = await openInvoice(browser, "", null);
+    const { page, payment, requests } = state;
+    state.checkoutUrl = new URL("/stripe-test", origin).href;
+    await page.route(state.checkoutUrl, (route) => route.fulfill({ contentType: "text/html", body: "<h1>Checkout</h1>" }));
+    await state.assertUnpaid();
+    await payment.getByRole("button", { name: "Pay with Stripe" }).click();
+    await page.getByRole("heading", { name: "Checkout" }).waitFor();
+    const before = requests.length;
+    await page.goBack({ waitUntil: "commit" });
+    await state.assertUnpaid();
+    await payment.getByRole("button", { name: "Pay with Stripe" }).waitFor();
+    assert.ok(await payment.getByRole("button").isEnabled());
+    for (let i = 0; i < 50 && requests.length === before; i++) await page.waitForTimeout(20);
+    assert.ok(requests.slice(before).includes("issued invoice"));
+  } finally {
+    await browser.close();
+  }
+});
