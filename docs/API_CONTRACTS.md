@@ -4,7 +4,7 @@
 
 ## Shared HTTP behavior
 
-All paths below are relative to `/api/v1`. JSON successes use `{ "data": value }`. Lists use `{ "data": [...], "meta": { "limit": 20, "offset": 0, "hasMore": false } }`, with `limit` from 1 to 100 (default 20) and nonnegative `offset` (default 0). Use UUID path IDs, JSON numbers for USD cents and UTC ISO 8601 timestamps at millisecond precision. Reject unknown input fields. Actions described as empty accept an omitted body or `{}`. File downloads return bytes directly.
+All paths below are relative to `/api/v1`. JSON successes use `{ "data": value }`. Lists use `{ "data": [...], "meta": { "limit": 20, "offset": 0, "hasMore": false } }`, with `limit` from 1 to 100 (default 20) and nonnegative `offset` (default 0). Use UUID path IDs, JSON numbers for USD cents and UTC ISO 8601 timestamps at millisecond precision. Reject unknown input fields. Actions described as empty accept an omitted body or `{}`. File downloads return bytes directly. CORS exposes the `Date` response header, so the web app can estimate the server's clock.
 
 Errors use `{ "error": { "code": "STALE_OFFER", "message": "The bid has a newer offer.", "requestId": "req-42" } }`. The endpoint bullets list their domain errors. Every applicable route can return `400 VALIDATION_ERROR` for malformed input, `401 UNAUTHENTICATED` for a missing, invalid or expired bearer token, `403 FORBIDDEN` for an ineligible role, `404 NOT_FOUND` for an object missing or outside the caller's read scope, `500 INTERNAL_ERROR` for an unexpected fault, or `503 CONCURRENT_UPDATE` after bounded transaction retries. A readable object can still be forbidden to mutate. Duplicate writes use operation-specific replay rules below.
 

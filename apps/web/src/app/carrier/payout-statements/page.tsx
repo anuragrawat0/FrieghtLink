@@ -1,5 +1,5 @@
-import { PayoutList } from "../../../features/billing/BillingPages";
+import { PayoutsPage } from "../../../features/billing/BillingLists";
 
 export default function CarrierPayouts() {
-  return <PayoutList role="carrier" />;
+  return <PayoutsPage role="carrier" />;
 }

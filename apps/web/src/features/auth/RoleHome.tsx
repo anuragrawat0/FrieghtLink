@@ -1,39 +1,36 @@
 "use client";
 
-import Link from "next/link";
+import { MotionConfig } from "motion/react";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Toaster } from "../../components/ui/sonner";
 import { ApiError } from "../../lib/api";
-import { getAccessToken } from "../../lib/session";
+import { markStale } from "../../lib/kept";
+import { getAccessToken, onSessionExpired } from "../../lib/session";
 import { connectSocket } from "../../lib/socket";
 import { useRequestScope } from "../../lib/use-request-scope";
+import { Notice } from "../ui/presentation";
+import { AppShell } from "./AppShell";
 import { endSession, rolePages, type Role, type User } from "./session";
-import styles from "./shell.module.css";
 
-const navigation = {
-  SHIPPER: [["Loads", "loads"], ["Shipments", "shipments"], ["Invoices", "invoices"]],
-  CARRIER: [["Profile", ""], ["Open loads", "loads"], ["My bids", "bids"], ["Shipments", "shipments"], ["Invoices", "invoices"], ["Payouts", "payout-statements"]],
-  ADMIN: [["Carrier reviews", "carriers"], ["Analytics", "analytics"], ["Invoices", "invoices"], ["Payouts", "payout-statements"]],
-} as const;
-
-function RoleNavigation({ role }: { role: Role }) {
+/** A click that was already on its way can overtake the redirect, so every page it lands on sends the reader on again. */
+function ToSignIn() {
+  const router = useRouter();
   const pathname = usePathname();
-  const { path, title } = rolePages[role];
-
-  return <nav className={styles.nav} aria-label={`${title} navigation`}>
-    {navigation[role].map(([label, segment]) => {
-      const href = segment ? `${path}/${segment}` : path;
-      const active = pathname === href || (segment && pathname.startsWith(`${href}/`));
-      return <Link key={href} href={href} aria-current={active ? (pathname === href ? "page" : "location") : undefined}>{label}</Link>;
-    })}
-  </nav>;
+  useEffect(() => router.replace("/login"), [pathname, router]);
+  return null;
 }
 
 export function RoleHome({ role, children }: { role: Role; children?: ReactNode }) {
   const router = useRouter();
   const [user, setUser] = useState<User>();
   const [error, setError] = useState("");
+  const [ended, setEnded] = useState(false);
   const { json, cancel } = useRequestScope();
+  const leave = useCallback(() => {
+    setEnded(true);
+    endSession();
+  }, []);
 
   useEffect(() => {
     const token = getAccessToken();
@@ -57,13 +54,15 @@ export function RoleHome({ role, children }: { role: Role; children?: ReactNode 
         onSuccess: ({ data }) => {
           if (getAccessToken() !== token) return;
           if (data.role !== role) {
-            router.replace(rolePages[data.role].path);
+            router.replace(rolePages[data.role].home);
             return;
           }
           setError("");
           setUser(data);
           if (!socket) {
             socket = connectSocket();
+            // These come before the listeners of any screen, so a screen never shows a kept page as current after a change.
+            socket.onAny(markStale).on("connect", markStale);
             socket.on("connect", refreshSession);
             socket.on("connect_error", onConnectError);
             socket.on("disconnect", onDisconnect);
@@ -71,45 +70,34 @@ export function RoleHome({ role, children }: { role: Role; children?: ReactNode 
         },
         onError: (failure) => {
           if (getAccessToken() !== token) return;
-          if (failure instanceof ApiError && failure.status === 401) {
-            setUser(undefined);
-            endSession();
-            router.replace("/login");
-            return;
-          }
           setError(failure instanceof ApiError ? failure.message : "Your session could not be checked. Reload the page to try again.");
         },
       });
     }
 
+    // Any request can be the first to learn that the token has expired.
+    const unwatch = onSessionExpired(leave);
     refreshSession();
     window.addEventListener("focus", refreshSession);
     return () => {
+      unwatch();
+      socket?.offAny(markStale).off("connect", markStale);
       window.removeEventListener("focus", refreshSession);
       socket?.off("connect", refreshSession);
       socket?.off("connect_error", onConnectError);
       socket?.off("disconnect", onDisconnect);
       cancel();
     };
-  }, [role, router, json, cancel]);
+  }, [role, router, json, cancel, leave]);
 
-  if (!user && !error) return <main><p role="status">Checking your session…</p></main>;
+  if (ended || (!user && !error)) return <main>{ended && <ToSignIn />}<p role="status">{ended ? "Signing out…" : "Checking your session…"}</p></main>;
 
-  const { path, title } = rolePages[role];
-  return <>
-    <header className={styles.header}>
-      <div className={styles.inner}>
-        <Link className={styles.brand} href={path} aria-label={`${title} home`}>FreightLink</Link>
-        {user?.role === role && <RoleNavigation role={role} />}
-        <div className={styles.account}>
-          {user && <span>Signed in as {user.displayName}.</span>}
-          <Link href="/logout">Sign out</Link>
-        </div>
-      </div>
-    </header>
-    <main>
-      {error && <p role="alert">{error}</p>}
-      {user?.role === role && children}
-    </main>
-  </>;
+  const allowed = user?.role === role;
+  return <MotionConfig reducedMotion="user">
+    <AppShell role={role} user={allowed ? user : undefined} onSignOut={leave}>
+      {error && <Notice className="mb-6">{error}</Notice>}
+      {allowed && children}
+    </AppShell>
+    <Toaster />
+  </MotionConfig>;
 }

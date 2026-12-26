@@ -14,11 +14,14 @@ FreightLink is an internship-demo marketplace for shippers and verified carriers
 
 Use a single TypeScript npm workspace with a Next.js/React frontend, a Node.js/Fastify modular monolith, PostgreSQL and Prisma ORM 7. Next.js renders the UI and calls Fastify from the browser. Fastify owns all REST endpoints, authentication, business rules, file access and Stripe webhooks. Attach one Socket.IO server to Fastify's underlying HTTP server and port. Leaflet is rendered on the client with interactive OpenStreetMap tiles and visible attribution, using the browser's default cache behavior. PostgreSQL is the source of truth. Stripe Checkout runs in test mode. [OpenStreetMap tile policy](https://operations.osmfoundation.org/policies/tiles/)
 
+The UI uses Tailwind CSS 4 with design tokens in `apps/web/src/app/globals.css`, shadcn-style controls built on Radix UI (the city combobox uses Base UI), React Day Picker for calendars, Lucide icons and Sonner for toasts. Motion animates controls and status changes. GSAP is used on the landing page only. The design handoff in `design/ui-revamp/` decides how screens look, and `docs/` decides how they behave.
+
 ```text
 apps/
   web/src/
     app/                    Next.js App Router pages and layouts
-    features/               role-specific screens by domain
+    components/ui/          base controls on Radix UI and Base UI
+    features/               role-specific screens by domain, with shared pieces in features/ui
     lib/                    REST and Socket.IO clients
   api/
     prisma/                 schema, migrations and seed

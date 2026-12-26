@@ -14,7 +14,7 @@ Use a new MC number (e.g. `MC-100001`, `MC-100002`…) for each rehearsal.
 
 ## 1:40–2:30 · Post and publish a load
 
-**Incognito window.** Sign out as admin and sign in as `sample-shipper3@freightlink.test`. Open **Loads** and enter `Demo freight to Boston`. Use the city picker to choose `New York, NY` and `Boston, MA`. Enter a pickup time today and a delivery deadline tomorrow in local time. Choose **Create and publish** and leave the load detail open.
+**Incognito window.** Sign out as admin and sign in as `sample-shipper3@freightlink.test`. Open **Loads**, choose **Create a load**, and enter `Demo freight to Boston`. Use the city picker to choose `New York, NY` and `Boston, MA`. Enter a pickup time today and a delivery deadline tomorrow in local time. Choose **Create and publish** and leave the load detail open.
 
 ## 2:30–3:45 · Negotiate and accept
 

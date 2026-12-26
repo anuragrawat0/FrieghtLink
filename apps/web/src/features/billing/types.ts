@@ -1,19 +1,13 @@
+import type { LaneCities } from "../ui/presentation";
+
 export type BillingRole = "shipper" | "carrier" | "admin";
+export type BillingDisplay = LaneCities & { shipperDisplayName: string; carrierDisplayName: string; loadDescription: string };
 
-export type BillingDisplay = {
-  shipperDisplayName: string;
-  carrierDisplayName: string;
-  pickupCity: string;
-  pickupRegion: string;
-  deliveryCity: string;
-  deliveryRegion: string;
-  loadDescription: string;
-};
-
+export type InvoiceStatus = "ISSUED" | "PAID";
 export type Invoice = BillingDisplay & {
   id: string;
   shipmentId: string;
-  status: "ISSUED" | "PAID";
+  status: InvoiceStatus;
   linehaulCents: number;
   detentionCents: number;
   totalCents: number;
@@ -21,8 +15,18 @@ export type Invoice = BillingDisplay & {
   paidAt: string | null;
 };
 
+export type DetentionCharge = {
+  stop: "PICKUP" | "DELIVERY";
+  arrivedAt: string;
+  departedAt: string;
+  freeMinutes: number;
+  hourlyRateCents: number;
+  billableSeconds: number;
+  amountCents: number;
+};
+
 export type InvoiceDetail = Invoice & {
-  detentionCharges: { stop: "PICKUP" | "DELIVERY"; amountCents: number; billableSeconds: number }[];
+  detentionCharges: DetentionCharge[];
   latestPayment: { status: "PENDING" | "SUCCEEDED" | "FAILED" } | null;
 };
 

@@ -1,6 +1,4 @@
-import { CarrierReviewPage } from "../../../../features/carriers/AdminCarrierPages";
-
-export default async function ReviewCarrier({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  return <CarrierReviewPage key={id} id={id} />;
+/** The layout reads the carrier from the URL. See `carriers/layout.tsx`. */
+export default function ReviewCarrier() {
+  return null;
 }

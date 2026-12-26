@@ -1,74 +1,58 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useState } from "react";
+import { Button } from "../../components/ui/button";
 import { apiFetch } from "../../lib/api";
-import { useRequestScope } from "../../lib/use-request-scope";
-import type { Load } from "../loads/LoadForm";
-import { formatRate, type Bid, type BidStatus } from "./types";
-import { useBidUpdates } from "./use-bid-updates";
-import { StatusBadge, Table } from "../ui/presentation";
+import { know } from "../../lib/kept";
+import type { Load } from "../loads/types";
+import { RowTitle, type Column } from "../ui/list-table";
+import { EmptyState, PageHeader, pageSize } from "../ui/page";
+import { PagedList } from "../ui/paged-list";
+import { Lane, LocalTime, StatusBadge } from "../ui/presentation";
+import { Segmented } from "../ui/segmented";
+import { listScreen, usePagedList } from "../ui/use-live-refresh";
+import { formatRate, isAgreed, mayBeAgreed, type Bid, type BidDetail, type BidStatus } from "./types";
 
-const pageSize = 20;
-type BidRow = { bid: Bid; description: string };
+type BidRow = { id: string; bid: Bid; load: Load; agreed: boolean };
+const events = ["bid:updated", "load:assigned"];
+const filters = [["", "All"], ["ACTIVE", "Active"], ["ACCEPTED", "Accepted"], ["CLOSED", "Closed"]] as const;
+
+/** An active bid also says whose move it is, which is what decides whether the carrier opens it. */
+function BidState({ bid: { status, currentOffer }, agreed }: BidRow) {
+  if (status !== "ACTIVE") return <StatusBadge quiet status={status} />;
+  if (currentOffer.authorRole === "SHIPPER") return <StatusBadge quiet status={status} label="Active, your turn" className="font-medium" />;
+  return <StatusBadge quiet status={status} label={agreed ? "Active, you agreed" : "Active, waiting for shipper"} />;
+}
+
+const columns: Column<BidRow>[] = [
+  { header: "Load", className: "w-[36%]", cell: ({ load }) => <RowTitle href={`/carrier/loads/${load.id}`} title={<Lane lane={load} />} detail={load.description} /> },
+  { header: "Pickup ready", className: "w-[19%]", cell: ({ load }) => <LocalTime value={load.pickupReadyAt} /> },
+  { header: "Current offer", className: "w-[15%]", align: "right", cell: ({ bid }) => <span className="font-medium">{formatRate(bid.currentOffer.amountCents)}</span> },
+  { header: "Status", cell: (row) => <BidState {...row} /> },
+];
+
+export const myBids = listScreen<BidRow, BidStatus | "">("bids", "", async ({ filter, offset }, signal) => {
+  const { data, meta } = await apiFetch<Bid[]>(`/bids?limit=${pageSize}&offset=${offset}${filter ? `&status=${filter}` : ""}`, { signal });
+  const rows = await Promise.all(data.map(async (bid): Promise<BidRow> => {
+    // The route of a published load and the offers up to one revision never change, so each is read once.
+    const [load, detail] = await Promise.all([
+      know(`load/${bid.loadId}`, () => apiFetch<Load>(`/loads/${bid.loadId}`, { signal })),
+      mayBeAgreed(bid) ? know(`offers/${bid.id}/${bid.currentRevision}`, () => apiFetch<BidDetail>(`/bids/${bid.id}`, { signal })) : undefined,
+    ]);
+    return { id: bid.id, bid, load, agreed: detail !== undefined && isAgreed(detail) };
+  }));
+  return { rows, hasMore: meta?.hasMore ?? false };
+});
 
 export function MyBidsPage() {
-  const [status, setStatus] = useState<BidStatus | "">("");
-  const [rows, setRows] = useState<BidRow[]>();
-  const [offset, setOffset] = useState(0);
-  const [hasMore, setHasMore] = useState(false);
-  const [error, setError] = useState("");
-  const { run, cancel } = useRequestScope();
+  const list = usePagedList(myBids, events);
 
-  const refresh = useCallback(() => {
-    const filter = status ? `&status=${status}` : "";
-    run(async (signal) => {
-      const { data, meta } = await apiFetch<Bid[]>(`/bids?limit=${pageSize}&offset=${offset}${filter}`, { signal });
-      const rows = await Promise.all(data.map(async (bid) => {
-        const { data: load } = await apiFetch<Load>(`/loads/${bid.loadId}`, { signal });
-        return { bid, description: load.description };
-      }));
-      return { rows, hasMore: meta?.hasMore ?? false };
-    }, {
-      onSuccess: ({ rows, hasMore }) => {
-        setRows(rows);
-        setHasMore(hasMore);
-        setError("");
-      },
-      onError: (error) => setError(error instanceof Error ? error.message : "Could not load your bids."),
-    });
-  }, [offset, run, status]);
-  useBidUpdates(refresh, cancel);
-
-  function goTo(nextOffset: number) {
-    if (offset !== nextOffset) setRows(undefined);
-    setOffset(nextOffset);
-  }
-
-  return <section>
-    <h1>My bids</h1>
-    <label>Status <select value={status} onChange={(event) => {
-      setRows(undefined);
-      setStatus(event.target.value as BidStatus | "");
-      goTo(0);
-    }}>
-      <option value="">All bids</option>
-      <option value="ACTIVE">Active</option>
-      <option value="ACCEPTED">Accepted</option>
-      <option value="CLOSED">Closed</option>
-    </select></label>
-    {error && <p role="alert">{error}</p>}
-    {!rows && !error && <p role="status">Loading bids…</p>}
-    {rows && (rows.length ? <Table label="My bids" headers={["Load", "Status", "Current offer"]}>
-      {rows.map(({ bid, description }) => <tr key={bid.id}>
-        <td><Link href={`/carrier/loads/${bid.loadId}`}>{description}</Link></td>
-        <td><StatusBadge status={bid.status} /></td>
-        <td className="number">{formatRate(bid.currentOffer.amountCents)}</td>
-      </tr>)}
-    </Table> : <p className="empty">{status ? "No bids match this status." : "No bids on this page. Browse open loads to place a bid."}</p>)}
-    <div className="actions">
-      {offset > 0 && <button className="secondary" onClick={() => goTo(offset - pageSize)}>Previous</button>}
-      {rows && hasMore && <button className="secondary" onClick={() => goTo(offset + pageSize)}>Next</button>}
+  return <>
+    <PageHeader title="My bids" />
+    <Segmented label="Status" className="mt-6" options={filters} value={list.asked.filter} onChange={list.select} />
+    <div className="mt-4">
+      <PagedList list={list} label="My bids" unit="bids" all="" columns={columns} opens
+        empty={<EmptyState title="No bids yet" action={<Button asChild><Link href="/carrier/loads">Browse open loads</Link></Button>}>Open a load, name your price, and the shipper can accept it or counter.</EmptyState>} />
     </div>
-  </section>;
+  </>;
 }

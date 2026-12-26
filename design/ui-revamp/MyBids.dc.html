@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>My bids</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+body{margin:0;background:#F7F8F9}
+a{color:#0847C2;text-decoration:none}a:hover{color:#0B5FFF}
+button,.b{transition:transform .15s ease-out,background-color .15s ease-out,box-shadow .15s ease-out}button:active,.b:active{transform:scale(.98)}
+.pri:hover{background:#2A313B!important;color:#fff}.sec:hover{background:#F3F4F6!important}
+a:focus-visible,button:focus-visible{outline:2px solid #0B5FFF;outline-offset:2px}
+input:focus-visible,textarea:focus-visible,.fld:focus-visible{outline:2px solid transparent;outline-offset:0;box-shadow:0 0 0 1px #0B5FFF,0 0 0 4px rgba(11,95,255,.16)!important}input,textarea,.fld{transition:box-shadow .15s ease-out}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;width:100%}.t th{text-align:left;font-weight:500}.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:0!important}.t tbody tr:hover>*{background:#FAFBFC}
+@keyframes inn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}.new{animation:inn .28s ease-out}
+.pillm{transition:transform .22s cubic-bezier(.25,.8,.3,1)}.tb{transition:color .15s ease-out}.tb:hover{color:#0B0F14!important}.fade{animation:fd .14s ease-out}@keyframes fd{from{opacity:.35}to{opacity:1}}.cv{transition:transform .15s ease-out}.rw:hover .cv{transform:translateX(2px)}
+@media(max-width:700px){.sb{flex-direction:row!important;align-items:center;gap:12px!important;padding:10px 12px!important;min-height:0!important}.sb-n{scrollbar-width:none;flex-direction:row!important;overflow-x:auto;flex:1;min-width:0}.sb-n a{flex:none}.sb-n svg{display:none}.sb-u{display:none!important}.sb-l{font-size:0!important;padding:4px!important}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 720px; font-family: Geist, 'Helvetica Neue', Arial, sans-serif; font-size: 15px; line-height: 1.45; color: #0B0F14; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased">
+<div style="flex: 1 0 240px; display: flex; flex-direction: column; background: #fff; box-shadow: inset -1px 0 0 #E4E7EC"><dc-import name="Sidebar" role="carrier" active="My bids" hint-size="100%,640px" style="flex: 1; display: block"></dc-import></div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: clamp(20px,3.4vw,48px)">
+<div style="max-width: 1160px; margin: 0 auto">
+<h1 style="margin: 0; font-size: 26px; line-height: 1.2; letter-spacing: -.025em; font-weight: 500">My bids</h1>
+<div role="group" aria-label="Filter by status" style="position: relative; display: grid; grid-template-columns: repeat(4, 92px); width: max-content; max-width: 100%; margin-top: 24px; padding: 3px; border-radius: 10px; background: #ECEEF1"><span aria-hidden="true" class="pillm" style="position: absolute; left: 3px; top: 3px; bottom: 3px; width: 92px; border-radius: 8px; background: #fff; box-shadow: 0 0 0 1px rgba(11,15,20,.05), 0 1px 2px rgba(11,15,20,.1); transform: translateX({{ x }})"></span><sc-for list="{{ tabs }}" as="t" hint-placeholder-count="4"><button type="button" onClick="{{ t.pick }}" aria-pressed="{{ t.on }}" class="tb" style="position: relative; min-height: 34px; border: 0; background: transparent; border-radius: 8px; font: 500 14px Geist, sans-serif; color: {{ t.ink }}; cursor: pointer">{{ t.name }}</button></sc-for></div>
+<section style="margin-top: 16px; overflow: hidden; border-radius: 14px; background: #fff; box-shadow: 0 0 0 1px rgba(11,15,20,.06), 0 1px 2px rgba(11,15,20,.04)"><div style="overflow-x: auto"><table class="t" style="min-width: 760px"><thead><tr><th scope="col" style="width: 34%; padding: 13px 24px; font-size: 13px; color: #586273; border-bottom: 1px solid #ECEEF1; text-align: left">Load</th><th scope="col" style="width: 19%; padding: 13px 24px; font-size: 13px; color: #586273; border-bottom: 1px solid #ECEEF1; text-align: left">Pickup ready</th><th scope="col" style="width: 15%; padding: 13px 24px; font-size: 13px; color: #586273; border-bottom: 1px solid #ECEEF1; text-align: right">Current offer</th><th scope="col" style="width: 27%; padding: 13px 24px; font-size: 13px; color: #586273; border-bottom: 1px solid #ECEEF1; text-align: left">Status</th><th scope="col" style="width: 5%; padding: 13px 24px; font-size: 13px; color: #586273; border-bottom: 1px solid #ECEEF1; text-align: left"><br></th></tr></thead><tbody key="{{ tab }}" class="fade"><sc-for list="{{ rows }}" as="b" hint-placeholder-count="5"><tr class="rw"><th scope="row" style="padding: 18px 24px; border-bottom: 1px solid #F0F1F4"><a href="Negotiation.dc.html" style="color: #0B0F14; font-weight: 500">{{ b.lane }}</a><div style="margin-top: 2px; font-size: 14px; font-weight: 400; color: #586273">{{ b.what }}</div></th><td style="padding: 18px 24px; border-bottom: 1px solid #F0F1F4">{{ b.when }}</td><td style="padding: 18px 24px; border-bottom: 1px solid #F0F1F4; text-align: right; font-weight: 500">{{ b.offer }}</td><td style="padding: 18px 24px; border-bottom: 1px solid #F0F1F4"><span style="display: inline-flex; align-items: center; gap: 7px; font-size: 14px; color: {{ b.ink }}"><span style="width: 7px; height: 7px; border-radius: 99px; background: currentColor"></span>{{ b.st }}</span></td><td style="padding: 18px 20px 18px 0; border-bottom: 1px solid #F0F1F4"><svg class="cv" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#7A8594" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></td></tr></sc-for></tbody></table></div></section>
+</div></main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1440, "height": 720}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { at: 0 }; }
+  renderVals() {
+    const N = ['All', 'Active', 'Accepted', 'Closed'], at = this.state.at;
+    const D = [['Milwaukee, WI to Detroit, MI','Machine parts, 9 crates','Dec 28, 9:00 AM','$980.00','Active, you agreed',1],['Columbus, OH to Pittsburgh, PA','Bottled water, 22 pallets','Dec 29, 7:30 AM','$1,460.00','Active, waiting for shipper',1],['Chicago, IL to Columbus, OH','Palletized paper goods, 18 pallets','Dec 23, 8:00 AM','$1,100.00','Accepted',2],['Indianapolis, IN to Toledo, OH','Auto components, 14 pallets','Dec 23, 1:00 PM','$890.00','Closed',3],['Grand Rapids, MI to Cleveland, OH','Office furniture, 31 pieces','Dec 18, 8:00 AM','$1,310.00','Accepted',2]];
+    return { tab: N[at], x: at * 100 + '%', tabs: N.map((n, i) => ({ name: n, on: i === at, ink: i === at ? '#0B0F14' : '#586273', pick: () => this.setState({ at: i }) })),
+      rows: D.filter((d) => !at || d[5] === at).map((d) => ({ lane: d[0], what: d[1], when: d[2], offer: d[3], st: d[4], ink: ['', '#0847C2', '#0B6B3A', '#586273'][d[5]] })) };
+  }
+}
+</script>
+</body>
+</html>

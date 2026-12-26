@@ -1,5 +1,7 @@
 import { apiBaseUrl } from "./config";
-import { getAccessToken } from "./session";
+import { forget, markStale } from "./kept";
+import { noteServerTime } from "./server-clock";
+import { expireSession, getAccessToken } from "./session";
 
 export type ApiResult<T> = { data: T; meta?: { limit: number; offset: number; hasMore: boolean } };
 type ApiErrorEnvelope = { error?: { code?: string; message?: string; requestId?: string } };
@@ -15,14 +17,21 @@ export function isAbortError(error: unknown) {
   return typeof error === "object" && error !== null && "name" in error && error.name === "AbortError";
 }
 
-function requestApi(path: `/${string}`, init: RequestInit, accept: string) {
+async function requestApi(path: `/${string}`, init: RequestInit, accept: string) {
   const headers = new Headers(init.headers);
   headers.set("Accept", accept);
   const token = getAccessToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);
   if (typeof init.body === "string" && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
 
-  return fetch(`${apiBaseUrl}${path}`, { cache: "no-store", ...init, headers });
+  const response = await fetch(`${apiBaseUrl}${path}`, { cache: "no-store", ...init, headers });
+  noteServerTime(response);
+  if (response.status === 401 && token) {
+    forget();
+    expireSession(token);
+  }
+  if (response.ok && init.method && init.method !== "GET") markStale();
+  return response;
 }
 
 async function readJson<T>(response: Response): Promise<(T & ApiErrorEnvelope) | null> {
@@ -46,6 +55,11 @@ export async function apiFetch<T>(path: `/${string}`, init: RequestInit = {}): P
     throw apiError(response, body);
   }
   return body;
+}
+
+/** Hears the server's clock again. Any answer carries the time, also one that reports a problem. */
+export async function askServerTime(signal: AbortSignal) {
+  await requestApi("/health", { signal }, "application/json");
 }
 
 export async function apiFetchBlob(path: `/${string}`, init: RequestInit = {}): Promise<Blob> {

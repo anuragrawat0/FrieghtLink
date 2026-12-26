@@ -1,5 +1,5 @@
-import { InvoiceList } from "../../../features/billing/BillingPages";
+import { InvoicesPage } from "../../../features/billing/BillingLists";
 
 export default function AdminInvoices() {
-  return <InvoiceList role="admin" />;
+  return <InvoicesPage role="admin" />;
 }
