@@ -10,10 +10,10 @@ import { readConfig } from "../../src/config.js";
 import { createStripeAdapter, type CheckoutReservation, type CheckoutSession } from "../../src/modules/billing/stripe.js";
 import { requireTestDatabaseUrl } from "../setup/database.js";
 
-// Final audit: one load through every module, plus the cross-module authorization matrix and socket privacy.
-const prefix = `final-${randomUUID().slice(0, 8)}-`;
-const lane = `Audit ${prefix}`;
-const webhookSecret = "whsec_final_fixture";
+// One load through every module, plus the cross-module authorization matrix and socket privacy.
+const prefix = `trip-${randomUUID().slice(0, 8)}-`;
+const lane = `Lane ${prefix}`;
+const webhookSecret = "whsec_trip_fixture";
 const sessions = new Map<string, CheckoutSession>();
 const stripe = {
   createSession: vi.fn(async (payment: CheckoutReservation): Promise<CheckoutSession> => {
@@ -37,7 +37,7 @@ let uploadDir: string;
 const sockets: Socket[] = [];
 
 beforeAll(async () => {
-  uploadDir = await mkdtemp(join(tmpdir(), "freightlink-final-"));
+  uploadDir = await mkdtemp(join(tmpdir(), "freightlink-trip-"));
   app = buildApp(readConfig({
     NODE_ENV: "test", DATABASE_URL: requireTestDatabaseUrl(), JWT_SECRET: randomUUID() + randomUUID(), UPLOAD_DIR: uploadDir,
   }), undefined, stripe);
@@ -91,7 +91,7 @@ async function register(role: "SHIPPER" | "CARRIER", name: string) {
 }
 
 function multipart(fields: { name: string; filename?: string; body: Buffer | string }[]) {
-  const boundary = `final-${randomUUID()}`;
+  const boundary = `trip-${randomUUID()}`;
   const parts = fields.flatMap(({ name, filename, body }) => [
     Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${name}"${filename ? `; filename="${filename}"` : ""}\r\n\r\n`),
     Buffer.isBuffer(body) ? body : Buffer.from(body), Buffer.from("\r\n"),
@@ -103,7 +103,7 @@ function multipart(fields: { name: string; filename?: string; body: Buffer | str
 async function approvedCarrier(name: string, admin: NonNullable<Caller>, license: string) {
   const carrier = await register("CARRIER", name);
   expect((await call(carrier, "PATCH", "/carriers/me", { motorCarrierLicense: license, safetyRating: "SATISFACTORY" })).statusCode).toBe(200);
-  const pdf = multipart([{ name: "file", filename: "coi.pdf", body: "%PDF-1.4 final audit certificate" }]);
+  const pdf = multipart([{ name: "file", filename: "coi.pdf", body: "%PDF-1.4 insurance certificate" }]);
   const upload = await call(carrier, "PUT", "/carriers/me/insurance", pdf.payload, pdf.headers);
   expect(upload.statusCode, upload.body).toBe(200);
   const submitted = await call(carrier, "POST", "/carriers/me/verification", {});
@@ -155,7 +155,7 @@ it("carries one load through every module with the documented invariants, scopes
   // 2. Post and publish.
   const now = Date.now();
   const draft = await call(shipper, "POST", "/loads", {
-    description: "Final audit freight", pickupCity: lane, pickupRegion: "ny", pickupLat: 40.7128, pickupLng: -74.006,
+    description: "Full trip freight", pickupCity: lane, pickupRegion: "ny", pickupLat: 40.7128, pickupLng: -74.006,
     deliveryCity: lane, deliveryRegion: "MA", deliveryLat: 42.3601, deliveryLng: -71.0589,
     pickupReadyAt: new Date(now - 60_000).toISOString(), deliveryBy: new Date(now + 86_400_000).toISOString(),
   });
@@ -194,7 +194,7 @@ it("carries one load through every module with the documented invariants, scopes
   }
 
   // 5. POD issues the invoice and completes the load.
-  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from("final audit pod")]);
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from("full trip pod")]);
   const pod = multipart([{ name: "clientEventId", body: randomUUID() }, { name: "file", filename: "pod.png", body: png }]);
   const delivered = await call(winner, "POST", `/shipments/${shipmentId}/pod`, pod.payload, pod.headers);
   expect(delivered.statusCode, delivered.body).toBe(201);

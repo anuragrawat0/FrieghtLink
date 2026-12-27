@@ -25,7 +25,7 @@ export function nearestOnLane({ x, y }: { x: number; y: number }) {
   return best;
 }
 
-// From Main.dc.html: the city the truck is near, up to each share of the way.
+// The city the truck is near, up to each share of the way.
 const cities: [until: number, city: string][] = [
   [0.16, "McAlester, OK"], [0.23, "Fort Smith, AR"], [0.28, "Jonesboro, AR"], [0.34, "Poplar Bluff, MO"], [0.4, "Carbondale, IL"], [0.48, "Evansville, IN"],
   [0.55, "Indianapolis, IN"], [0.61, "Dayton, OH"], [0.7, "Columbus, OH"], [0.78, "Pittsburgh, PA"], [0.85, "Altoona, PA"], [0.9, "Williamsport, PA"], [1, "Scranton, PA"],

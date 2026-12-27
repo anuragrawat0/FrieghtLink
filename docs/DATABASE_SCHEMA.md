@@ -11,9 +11,9 @@
 - `Invoice` is issued once per delivered shipment. It owns two `DetentionCharge` snapshots, one per stop, and can have multiple `Payment` attempts. Each `CarrierPayoutStatement` references one paid invoice and its successful payment. The shipper and admins see the latest payment attempt. The assigned carrier can read the invoice, and the carrier and admins can read the payout statement.
 - Analytics reads delivered shipments, their loads and carrier profiles. `Load.isSample` identifies seeded sample loads and propagates through their relationships. Registration and load creation never accept this field from clients.
 
-## Proposed Prisma schema
+## Prisma schema
 
-Target Prisma ORM 7 and PostgreSQL. Phase 1 should put this schema under `apps/api/prisma/`, use `DATABASE_URL` in the API workspace's Prisma config, and instantiate Prisma Client with its PostgreSQL driver adapter. Keep Prisma CLI, client and adapter versions aligned. [Prisma PostgreSQL quickstart](https://www.prisma.io/docs/v7/prisma-orm/quickstart/postgresql)
+The project uses Prisma ORM 7 and PostgreSQL. The schema lives in [`apps/api/prisma/schema.prisma`](../apps/api/prisma/schema.prisma), with its migrations in [`apps/api/prisma/migrations/`](../apps/api/prisma/migrations/), and is reproduced below. [`apps/api/prisma.config.ts`](../apps/api/prisma.config.ts) reads `DATABASE_URL`. The [Prisma plugin](../apps/api/src/plugins/prisma.ts) creates Prisma Client with its PostgreSQL driver adapter, and the generated client goes to `apps/api/src/generated/prisma/`, which is not committed. Keep Prisma CLI, client and adapter versions aligned. [Prisma PostgreSQL quickstart](https://www.prisma.io/docs/v7/prisma-orm/quickstart/postgresql)
 
 ```prisma
 generator client {
@@ -322,7 +322,7 @@ model CarrierPayoutStatement {
 
 ## Integrity rules for the first migration
 
-The schema above declares PKs, FKs, unique constraints and query indexes. Add these named PostgreSQL checks and partial unique indexes in the first Prisma migration. [Prisma guidance on PostgreSQL check constraints](https://docs.prisma.io/docs/orm/v7/more/troubleshooting/check-constraints)
+The schema above declares PKs, FKs, unique constraints and query indexes. The [initial migration](../apps/api/prisma/migrations/20261121000000_init/migration.sql) adds the following named PostgreSQL checks and partial unique indexes in SQL. [Prisma guidance on PostgreSQL check constraints](https://docs.prisma.io/docs/orm/v7/more/troubleshooting/check-constraints)
 
 - Unique `Bid.loadId` where `status = 'ACCEPTED'`. Unique `(TrackingCheckpoint.shipmentId, kind)` where `kind <> 'GPS'`. Unique `Payment.invoiceId` where `status IN ('PENDING','SUCCEEDED')`.
 - Require normalized lowercase trimmed `User.email`. Require `Load.pickupReadyAt < deliveryBy`. Check all latitudes between −90 and 90 and all longitudes between −180 and 180. Require checkpoint coordinates together and exactly when `kind = 'GPS'`. Require positive sequences and offer revisions, and a nonnegative `CarrierProfile.verificationRevision`. Require a null `actorUserId` and `clientEventId` for system `ASSIGNED` and both IDs for carrier checkpoints.
