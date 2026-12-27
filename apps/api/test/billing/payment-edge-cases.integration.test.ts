@@ -9,7 +9,7 @@ import { issueInvoice } from "../../src/modules/billing/service.js";
 import { createStripeAdapter, type CheckoutReservation, type CheckoutSession } from "../../src/modules/billing/stripe.js";
 import { requireTestDatabaseUrl } from "../setup/database.js";
 
-const prefix = `billing-review-${randomUUID()}-`;
+const prefix = `billing-edge-${randomUUID()}-`;
 const signingSecret = "whsec_fixture";
 const key = "sk_test_fixture";
 const signing = new Stripe(key).webhooks;
@@ -90,7 +90,7 @@ async function fixture() {
   const now = Date.now();
   const pickup = new Date(now - 4 * 3_600_000);
   const load = await app.prisma.load.create({ data: {
-    shipperId: shipper.id, status: "OPEN", description: "Billing review load", pickupCity: "Pickup", pickupRegion: "NY",
+    shipperId: shipper.id, status: "OPEN", description: "Billing edge case load", pickupCity: "Pickup", pickupRegion: "NY",
     pickupLat: 0, pickupLng: 0, deliveryCity: "Delivery", deliveryRegion: "MA", deliveryLat: 0, deliveryLng: 1,
     pickupReadyAt: pickup, deliveryBy: new Date(now + 86_400_000),
   } });
@@ -157,7 +157,7 @@ it("acknowledges, does not settle, and logs a verified success for an already FA
     expect(await app.prisma.payment.findFirst({ where: { invoiceId: invoice.id } })).toMatchObject({ status: "FAILED" });
     expect(await app.prisma.invoice.findUnique({ where: { id: invoice.id } })).toMatchObject({ status: "ISSUED" });
     expect(await app.prisma.carrierPayoutStatement.count({ where: { invoiceId: invoice.id } })).toBe(0);
-    // Agreed decision: this case is logged and listed as a known limitation.
+    // The case is logged, and the README lists it as a known limitation.
     expect(logged.some((spy) => spy.mock.calls.length > 0)).toBe(true);
   } finally {
     for (const spy of logged) spy.mockRestore();
