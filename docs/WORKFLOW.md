@@ -28,18 +28,18 @@ For operations that share a commit, emit events only once the transaction succee
 
 - **Initiator and preconditions.** An authenticated shipper supplies a description, US pickup and delivery cities, regions, coordinates, ready time and delivery deadline.
 - **Steps and writes.** Create the `Load` under the shipper in `DRAFT`. The shipper may edit the draft. Publish by checking that the ready time precedes the delivery deadline and the deadline is in the future, then move the load to `OPEN`. Published route and schedule fields are fixed. The shipper can cancel a `DRAFT` or `OPEN` load. Cancellation sets `CANCELLED` and changes active bids to `CLOSED` in one transaction.
-- **Outcome and failures.** The load appears in the available list when `OPEN`. Create, edit and publish have no socket events. Cancellation emits `bid:updated` for each closed bid. Invalid schedule, concurrent changes and forbidden edits use the API errors. `deliveryBy` is the on-time target. An open load stays available until assigned or cancelled, even if its target passes.
+- **Outcome and failures.** The load appears in the available list when `OPEN`. Create and edit have no socket events. Publishing emits `load:availability` with `OPEN` to approved carriers. Cancellation emits `bid:updated` for each closed bid and, if the load was `OPEN`, `load:availability` with `CANCELLED`. Open loads and the carrier overview refetch on it. Invalid schedule, concurrent changes and forbidden edits use the API errors. `deliveryBy` is the on-time target. An open load stays available until assigned or cancelled, even if its target passes.
 
 ## 4. Carrier viewing a load and placing a bid
 
 - **Initiator and preconditions.** An `APPROVED` carrier can browse `OPEN` loads. It may have one bid per load.
 - **Steps and writes.** The carrier posts an amount in USD cents to `/loads/:loadId/bids`. Recheck approval, `OPEN` status and bid uniqueness in the write transaction. Insert an `ACTIVE` `Bid` with `currentRevision = 1` and its carrier-authored `BidOffer` revision `1`.
-- **Outcome and failures.** Emit `bid:updated` to the carrier and shipper. The shipper's list shows the current offer for each carrier, and each carrier reads its own bid. The request fails for ineligibility, an unavailable load, an invalid amount or a duplicate bid. On duplicate, the carrier can fetch its existing bid using `GET /bids?loadId=…`.
+- **Outcome and failures.** Emit `bid:updated` to the carrier and shipper. The shipper's list shows the current offer for each carrier, and each carrier reads its own bid. The carrier's own list carries a short summary of each load, so it needs no further reads. The request fails for ineligibility, an unavailable load, an invalid amount or a duplicate bid. On duplicate, the carrier can fetch its existing bid using `GET /bids?loadId=…`.
 
 ## 5. Bid negotiation and counteroffers
 
 - **Initiator and preconditions.** Either bid participant may counter while the load is `OPEN` and the bid is `ACTIVE`, if the current offer was authored by the other participant. The carrier must be `APPROVED`.
-- **Steps and writes.** Fetch the current revision and post `{amountCents, expectedRevision}`. Check ownership, turn and revision, insert the next immutable `BidOffer`, and increment `Bid.currentRevision` in one transaction. A carrier agreeing to a shipper counter can post the same amount as its next offer.
+- **Steps and writes.** Fetch the current revision and post `{amountCents, expectedRevision}`. Check ownership, turn and revision, insert the next immutable `BidOffer`, and increment `Bid.currentRevision` in one transaction. A carrier agreeing to a shipper counter can post the same amount as its next offer. The bid then counts as agreed until the next offer. The API decides this in one place, for the carrier's own bids and the shipper overview.
 - **Outcome and failures.** The bid stays `ACTIVE`. Emit `bid:updated` only to the participants. A stale revision requires refetching, an out-of-turn offer is rejected, and closed or accepted bids cannot gain new offers.
 
 ## 6. Shipper accepting a bid
@@ -52,7 +52,7 @@ For operations that share a commit, emit events only once the transaction succee
 
 - **Initiator and preconditions.** The API runs this as part of the shipper's validated acceptance. No second user action is required.
 - **Steps and writes.** In the acceptance transaction, set the winning bid to `ACCEPTED`, close all other `ACTIVE` bids on the load, move `Load` to `ASSIGNED`, and create `Shipment` in `ASSIGNED` with the winning carrier, revision and rate. Insert its sequence `1` checkpoint with kind `ASSIGNED`, time equal to `Shipment.assignedAt` and null `actorUserId` and `clientEventId`. Commit as one unit.
-- **Outcome and failures.** Emit `bid:updated` for each changed bid and `load:assigned` to the winning carrier and shipper. Concurrent acceptances, cancellations, bid creation and counters recheck committed state on transaction retry. Constraints enforce one accepted bid and one shipment per load.
+- **Outcome and failures.** Emit `bid:updated` for each changed bid and `load:assigned` to the winning carrier and shipper. Approved carriers receive `load:availability` with `ASSIGNED`, which does not name the winner or the price. Concurrent acceptances, cancellations, bid creation and counters recheck committed state on transaction retry. Constraints enforce one accepted bid and one shipment per load.
 
 ```mermaid
 sequenceDiagram
@@ -66,7 +66,8 @@ sequenceDiagram
     API-->>Shipper: 200 with load, bid and shipment
     API-->>Shipper: Socket.IO load:assigned and bid:updated
     API-->>Carrier: Socket.IO load:assigned and bid:updated
-    Note over API,Carrier: Other bidders receive only their own bid closure
+    Note over API,Carrier: Other bidders receive their own bid closure
+    Note over API,Carrier: Approved carriers receive load:availability
 ```
 
 ## 8. Shipment pickup and tracking checkpoints
@@ -140,3 +141,9 @@ In the API example, pickup arrival at 10:30 UTC and departure at 11:00 incur zer
 - **Market context.** Add FAF6 2022 truck tonnage, value and top commodity to each city lane by matching its directional state pair. Display the tonnage and commodity beside the lane rate with the dataset attribution.
 - **Refresh.** While Analytics is open, reload the selected reports every 30 seconds to pick up committed deliveries and invoice payments.
 - **Sample lanes.** Use positive-tonnage interstate FAF pairs with cities at both ends in the city picker. Use the six highest-tonnage pairs, with one shipment in each pair and the remaining sample shipments allocated by FAF tonnage. Existing sample batches are preserved on rerun.
+
+## 16. Shipper overview
+
+- **Initiator and preconditions.** A shipper opens the overview. It covers only the shipper's own records.
+- **Steps and writes.** `GET /overview` asks the loads, bids, shipments and billing services for their parts and returns them in one response. Each part runs a fixed number of queries. The live map reads its one shipment separately.
+- **Outcome and failures.** Nothing is written and no event is emitted. The screen shows agreed offers first, then invoices, then the other offers. It refetches on `bid:updated`, `load:assigned`, `invoice:updated`, `payment:updated` and updates of the shipment on the map. Other roles receive `403 FORBIDDEN`.

@@ -138,7 +138,7 @@ node --test apps/api/test/foundation/kept-screens.browser.mjs
 
 `auth/history` needs full Chromium instead of Playwright's headless shell. Set `BROWSER_EXECUTABLE_PATH` to its executable. `TEST_WEB_ORIGIN` selects another local web address.
 
-The other three create or read real records, so run them against a separate local stack with its own database: `bids/bidding`, `foundation/web-flow` and `analytics/sample-analytics`. Pass that stack's `DEMO_ADMIN_EMAIL` and `DEMO_ADMIN_PASSWORD` as environment variables. `analytics/sample-analytics` also needs the sample seed and `DEMO_SAMPLE_PASSWORD`, and `foundation/web-flow` needs the web app on `next dev`.
+The other four create or read real records, so run them against a separate local stack with its own database: `bids/bidding`, `loads/live-loads`, `foundation/web-flow` and `analytics/sample-analytics`. Pass that stack's `DEMO_ADMIN_EMAIL` and `DEMO_ADMIN_PASSWORD` as environment variables. `analytics/sample-analytics` also needs the sample seed and `DEMO_SAMPLE_PASSWORD`, `loads/live-loads` needs the API address in `TEST_API_ORIGIN` unless it is `http://localhost:4311`, and `foundation/web-flow` needs the web app on `next dev`.
 
 ## Deploy
 

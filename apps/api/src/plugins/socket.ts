@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import fp from "fastify-plugin";
 import { Server } from "socket.io";
 import type { BidStatus, InvoiceStatus, PaymentStatus, ShipmentStatus, VerificationStatus } from "../generated/prisma/client.js";
+import { filterApprovedCarriers } from "../modules/carriers/service.js";
 import { canReadShipment } from "../modules/shipments/access.js";
 import type { AuthSession } from "./auth.js";
 import { AppError, errorContext } from "../shared/errors.js";
@@ -18,6 +19,7 @@ type UserEvents = {
 type ShipmentEvents = {
   "shipment:updated": { shipmentId: string; status: ShipmentStatus; checkpointId: string; sequence: number; currentEtaAt: string | null };
 };
+type LoadAvailability = { loadId: string; status: "OPEN" | "ASSIGNED" | "CANCELLED" };
 type RoomFailureCode = "VALIDATION_ERROR" | "NOT_FOUND" | "UNAUTHENTICATED" | "INTERNAL_ERROR";
 type RoomAck = { ok: true } | { ok: false; error: { code: RoomFailureCode; message: string } };
 
@@ -26,6 +28,8 @@ declare module "fastify" {
     io: Server;
     emitToUser: <Event extends keyof UserEvents>(userId: string, event: Event, payload: UserEvents[Event]) => void;
     emitToShipment: <Event extends keyof ShipmentEvents>(shipmentId: string, event: Event, payload: ShipmentEvents[Event]) => void;
+    /** Tells approved carriers that a load has opened or is no longer open. Never rejects, because the change is already committed. */
+    emitLoadAvailability: (payload: LoadAvailability) => Promise<void>;
   }
 }
 
@@ -113,6 +117,19 @@ export const socketPlugin = fp<{ webOrigin: string }>(async (app, { webOrigin })
   });
   app.decorate("emitToShipment", (shipmentId, event, payload) => {
     io.to(`shipment:${shipmentId.toLowerCase()}`).emit(event, payload);
+  });
+  app.decorate("emitLoadAvailability", async ({ loadId, status }) => {
+    const connected = [...io.sockets.sockets.values()].map(({ data }) => (data as AuthSession).user);
+    const carrierIds = [...new Set(connected.filter(({ role }) => role === "CARRIER").map(({ id }) => id))];
+    if (!carrierIds.length) return;
+    try {
+      // Approval is read for every event, so it counts at once for a carrier that is already connected.
+      const approved = await filterApprovedCarriers(app.prisma, carrierIds);
+      // An empty list of rooms would reach everyone.
+      if (approved.length) io.to(approved.map((id) => `user:${id}`)).emit("load:availability", { loadId, status });
+    } catch (error) {
+      app.log.error({ failure: errorContext(error) }, "Load availability could not be announced");
+    }
   });
   app.addHook("preClose", async () => {
     io.disconnectSockets(true);

@@ -87,9 +87,9 @@ function LiveShipment({ id, role, onUpdate }: { id: string; role: ShipmentRole; 
   </>;
 }
 
-export function LiveTile({ shipment, role, onUpdate, empty }: { shipment?: Shipment; role: ShipmentRole; onUpdate: () => void; empty: string }) {
+export function LiveTile({ id, role, onUpdate, empty }: { id?: string; role: ShipmentRole; onUpdate: () => void; empty: string }) {
   return <section aria-label="Next arrival" className="panel flex min-w-0 flex-[1_1_21.25rem] flex-col overflow-hidden">
-    {shipment ? <LiveShipment key={shipment.id} id={shipment.id} role={role} onUpdate={onUpdate} />
+    {id ? <LiveShipment key={id} id={id} role={role} onUpdate={onUpdate} />
       : <EmptyState title="Nothing on the road" className="flex-1 content-center">{empty}</EmptyState>}
   </section>;
 }

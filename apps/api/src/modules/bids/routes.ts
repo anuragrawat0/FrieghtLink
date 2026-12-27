@@ -5,7 +5,7 @@ import { isAmountCents } from "../../shared/money.js";
 import { loadParams } from "../loads/schemas.js";
 import {
   acceptInput, acceptResponse, amountCents, bidDetailResponse, bidListResponse, bidParams,
-  createInput, loadBidsQuery, offerInput, ownBidsQuery,
+  createInput, loadBidsQuery, offerInput, ownBidListResponse, ownBidsQuery,
 } from "./schemas.js";
 import { acceptBid, counterBid, createBid, listLoadBids, listOwnBids, readBid, type BidQuery, type OfferInput } from "./service.js";
 
@@ -39,7 +39,7 @@ export const bidRoutes: FastifyPluginAsync = async (app) => {
 
   app.get<{ Querystring: BidQuery }>("/bids", {
     ...auth, preHandler: app.authorize("CARRIER"),
-    schema: { querystring: ownBidsQuery, response: { 200: bidListResponse, ...errors } },
+    schema: { querystring: ownBidsQuery, response: { 200: ownBidListResponse, ...errors } },
   }, async (req) => listOwnBids(app.prisma, req.user!, req.query));
 
   app.get<{ Params: BidParams }>("/bids/:bidId", {

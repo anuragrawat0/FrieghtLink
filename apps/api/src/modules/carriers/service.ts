@@ -78,6 +78,14 @@ export async function isCarrierApproved(db: Prisma.TransactionClient, userId: st
   return Boolean(await readApprovedCarrierId(db, userId));
 }
 
+/** Which of these accounts belong to an approved carrier. */
+export async function filterApprovedCarriers(db: Prisma.TransactionClient, userIds: string[]) {
+  const profiles = await db.carrierProfile.findMany({
+    where: { userId: { in: userIds }, verificationStatus: "APPROVED" }, select: { userId: true },
+  });
+  return profiles.map(({ userId }) => userId);
+}
+
 export async function readOwnProfile(db: Prisma.TransactionClient, user: AuthenticatedUser) {
   return toProfileDto(await ownProfile(db, user));
 }

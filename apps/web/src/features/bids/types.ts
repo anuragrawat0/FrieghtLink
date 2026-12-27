@@ -1,3 +1,5 @@
+import type { LoadInput } from "../loads/types";
+
 export type BidStatus = "ACTIVE" | "ACCEPTED" | "CLOSED";
 export type BidRole = "shipper" | "carrier";
 
@@ -23,6 +25,12 @@ export type Bid = {
 
 export type BidDetail = Bid & { offers: Offer[] };
 
+/** A row of the carrier's own bids. `agreed` means that the carrier answered the shipper's price with the same price. */
+export type CarrierBid = Bid & {
+  agreed: boolean;
+  load: Pick<LoadInput, "description" | "pickupCity" | "pickupRegion" | "deliveryCity" | "deliveryRegion" | "pickupReadyAt">;
+};
+
 export function formatRate(amountCents: number) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(amountCents / 100);
 }
@@ -35,11 +43,6 @@ export function parseAmount(text: string) {
   if (!/^(\d+|\d{1,3}(,\d{3})+)(\.\d{1,2})?$/.test(digits)) return undefined;
   const cents = Math.round(Number(digits.replaceAll(",", "")) * 100);
   return cents >= offerLimits.min && cents <= offerLimits.max ? cents : undefined;
-}
-
-/** Agreeing takes at least three offers: a bid, a counteroffer and the carrier's answer. Only the full bid can tell. */
-export function mayBeAgreed({ status, currentRevision, currentOffer }: Bid) {
-  return status === "ACTIVE" && currentRevision >= 3 && currentOffer.authorRole === "CARRIER";
 }
 
 /** The carrier has answered the shipper's price with the same price. The shipper still has to confirm. */

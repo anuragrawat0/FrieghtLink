@@ -249,7 +249,7 @@ it("carries one load through every module with the documented invariants, scopes
   const sample = (await call(admin, "GET", `/analytics/lane-rates?${range}&source=sample`)).json().data.rows;
   expect(sample.filter((row: { pickupCity: string }) => row.pickupCity === lane.toLowerCase())).toHaveLength(0);
 
-  // Socket privacy: competitors see only their own bid closure; outsiders see nothing about this load.
+  // Socket privacy: competitors see only their own bid closure; an approved outsider only learns that the load was open and is taken.
   await settle();
   const mentions = (events: { payload: unknown }[], id: string) => events.filter(({ payload }) => JSON.stringify(payload).includes(id));
   expect(live.loser.events.map(({ event }) => event)).not.toContain("load:assigned");
@@ -258,7 +258,7 @@ it("carries one load through every module with the documented invariants, scopes
   expect(mentions(live.loser.events, issued.id)).toEqual([]);
   expect(live.loser.events).toContainEqual({ event: "bid:updated",
     payload: { loadId, bidId: loserBidId, status: "CLOSED", currentRevision: 1 } });
-  expect(mentions(live.outsider.events, loadId)).toEqual([]);
+  expect(mentions(live.outsider.events, loadId)).toEqual(["OPEN", "ASSIGNED"].map((status) => ({ event: "load:availability", payload: { loadId, status } })));
   expect(live.winner.events.some(({ event }) => event === "payout:created")).toBe(true);
   expect(live.winner.events.some(({ event }) => event === "payment:updated")).toBe(false);
   expect(live.shipper.events.some(({ event }) => event === "payout:created")).toBe(false);

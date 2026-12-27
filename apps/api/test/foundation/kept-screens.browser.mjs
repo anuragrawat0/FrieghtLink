@@ -25,6 +25,10 @@ const bid = (...amounts) => {
     createdAt: "2026-12-26T08:00:00.000Z", updatedAt: "2026-12-26T08:00:00.000Z" };
 };
 const list = (rows, hasMore = false) => ({ json: { data: rows, meta: { limit: 20, offset: 0, hasMore } } });
+const emptyOverview = { json: { data: {
+  openLoads: 0, activeBids: 0, inTransit: 0, completedLoads: 0, unpaidInvoices: 0, amountToPayCents: 0, punctuality: { arrivals: 0, onTime: 0 },
+  nextArrival: null, attention: { offerCount: 0, offers: [], invoices: [] }, recentLoads: [],
+} } };
 const refusal = (status, code, message) => ({ status, json: { error: { code, message, requestId: "browser-test" } } });
 
 /**
@@ -65,6 +69,7 @@ async function openTab({ role = "SHIPPER", routes = {}, signedIn = "a@example.te
       const { email: next } = JSON.parse(seen.body);
       answer = { json: { data: { accessToken: `token:${next}`, user: { id: next, role, displayName: `Name of ${next}`, email: next } } } };
     }
+    if (!answer && key === "GET /overview") answer = emptyOverview;
     if (answer === "drop") return route.abort("connectionfailed").catch(() => {});
     answer ??= path.split("/").length === 2 ? list([]) : refusal(404, "NOT_FOUND", "Not found.");
     const headers = { "access-control-allow-origin": origin.origin, "access-control-expose-headers": "Date", ...answer.headers };
@@ -637,6 +642,48 @@ test("events that arrive together lead to one read, and the last one is always f
   const during = tab.count("GET /loads") - before;
   assert.ok(during >= 2 && during <= 12, `${during} reads during 20 spread events`);
   await page.getByText("State 40").waitFor();
+});
+
+test("a new open load fades in once, also as the first one on an empty list, and the rows around it stay still", { timeout: 60_000 }, async () => {
+  const rows = [];
+  const tab = await openTab({ role: "CARRIER", socket: true, routes: {
+    "GET /carriers/me": { json: { data: { verificationStatus: "APPROVED" } } }, "GET /loads": () => list([...rows]),
+  } });
+  const { page } = tab;
+  await page.addInitScript(() => {
+    window.rowAnimations = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...options) {
+      if (this.tagName === "TR") window.rowAnimations.push(this.innerText.includes("First") ? "First" : "Second");
+      return animate.apply(this, options);
+    };
+  });
+  const animated = () => page.evaluate(() => window.rowAnimations);
+  const publish = async (name, id) => {
+    rows.unshift(load(`${name} pallets`, { id }));
+    tab.emit(["load:availability", { loadId: id, status: "OPEN" }]);
+    await page.getByText(`${name} pallets`).waitFor();
+    await page.waitForTimeout(500);
+  };
+  await tab.open("/carrier/loads");
+  await page.getByText("No open loads right now").waitFor();
+  await page.waitForTimeout(500);
+  await publish("First", ids.load);
+  assert.deepEqual(await animated(), ["First"]);
+  await publish("Second", ids.bid);
+  assert.deepEqual(await animated(), ["First", "Second"]);
+
+  rows.shift();
+  tab.emit(["load:availability", { loadId: ids.bid, status: "ASSIGNED" }]);
+  await page.getByText("Second pallets").waitFor({ state: "detached" });
+  // Another visit shows the kept rows at once, without a fade.
+  await tab.menu("Shipments").click();
+  await page.getByText("No shipments yet").waitFor();
+  await tab.menu("Open loads").click();
+  await page.getByText("First pallets").waitFor();
+  await page.waitForTimeout(500);
+  assert.deepEqual(await animated(), ["First", "Second"]);
+  assert.deepEqual(tab.problems, []);
 });
 
 test("a checkpoint sent right after the laptop wakes up carries the time it is now", { timeout: 60_000 }, async () => {

@@ -1,30 +1,21 @@
-import type { CarrierPayoutStatement, DetentionCharge, Invoice, InvoiceStatus, Payment, Prisma, StopType } from "../../generated/prisma/client.js";
+import type { CarrierPayoutStatement, DetentionCharge, Invoice, InvoiceStatus, Payment, Prisma } from "../../generated/prisma/client.js";
 import type { AuthenticatedUser } from "../../plugins/auth.js";
 import { AppError } from "../../shared/errors.js";
+import { calculateDetentionCharge } from "../../shared/money.js";
 import { readShipmentBillingContexts, shipmentReadScope, type ShipmentBillingContext } from "../shipments/access.js";
 
 export type PageQuery = { limit?: number; offset?: number };
 export type InvoiceQuery = PageQuery & { status?: InvoiceStatus };
-
-export function detentionSnapshot(stop: StopType, arrivedAt: Date, departedAt: Date, readyAt = arrivedAt) {
-  if (departedAt < arrivedAt) throw new Error("Detention departure precedes arrival.");
-  const freeMinutes = 120;
-  const hourlyRateCents = 5_000;
-  const dwellStart = Math.max(arrivedAt.getTime(), readyAt.getTime());
-  const elapsedSeconds = BigInt(Math.max(0, departedAt.getTime() - dwellStart)) / 1_000n;
-  const overage = elapsedSeconds - BigInt(freeMinutes) * 60n;
-  const billableSeconds = overage < 0n ? 0n : overage > 604_800n ? 604_800n : overage;
-  const amountCents = Number((billableSeconds * BigInt(hourlyRateCents) + 3_599n) / 3_600n);
-  return { stop, arrivedAt, departedAt, freeMinutes, hourlyRateCents, billableSeconds: Number(billableSeconds), amountCents };
-}
 
 export async function issueInvoice(tx: Prisma.TransactionClient, input: {
   shipmentId: string; linehaulCents: number;
   pickupArrival: Date; pickupReadyAt: Date; pickupDeparture: Date; deliveryArrival: Date; deliveryDeparture: Date;
 }) {
   const { shipmentId, linehaulCents, pickupArrival, pickupReadyAt, pickupDeparture, deliveryArrival, deliveryDeparture } = input;
-  const pickup = detentionSnapshot("PICKUP", pickupArrival, pickupDeparture, pickupReadyAt);
-  const delivery = detentionSnapshot("DELIVERY", deliveryArrival, deliveryDeparture);
+  const pickup = { stop: "PICKUP", arrivedAt: pickupArrival, departedAt: pickupDeparture,
+    ...calculateDetentionCharge(pickupArrival, pickupDeparture, pickupReadyAt) } as const;
+  const delivery = { stop: "DELIVERY", arrivedAt: deliveryArrival, departedAt: deliveryDeparture,
+    ...calculateDetentionCharge(deliveryArrival, deliveryDeparture) } as const;
   const detentionCents = pickup.amountCents + delivery.amountCents;
   return tx.invoice.create({
     data: { shipmentId, status: "ISSUED", currency: "USD", linehaulCents, detentionCents,
@@ -108,6 +99,26 @@ export async function listInvoices(db: Prisma.TransactionClient, user: Authentic
   const contexts = await readShipmentBillingContexts(db, user, page.map(({ shipmentId }) => shipmentId));
   return { data: page.map((row) => toInvoiceDto(row, billingContext(contexts, row.shipmentId))),
     meta: { limit, offset, hasMore: rows.length > limit } };
+}
+
+export type InvoiceOverview = {
+  id: string; totalCents: number; loadDescription: string; pickupCity: string; deliveryCity: string;
+};
+
+/** The unpaid invoices of a shipper: how many, what they add up to, and the newest two. */
+export async function readInvoiceOverview(db: Prisma.TransactionClient, shipperId: string) {
+  // The window totals cover every unpaid invoice, so one query answers all of it.
+  const rows = await db.$queryRaw<(InvoiceOverview & { count: number; amountCents: number })[]>`
+    SELECT i.id, i."totalCents", l.description AS "loadDescription", l."pickupCity", l."deliveryCity",
+           (COUNT(*) OVER ())::integer AS count, (SUM(i."totalCents") OVER ())::double precision AS "amountCents"
+    FROM "Invoice" i
+    JOIN "Shipment" s ON s.id = i."shipmentId"
+    JOIN "Load" l ON l.id = s."loadId"
+    WHERE l."shipperId" = ${shipperId}::uuid AND i.status = 'ISSUED'
+    ORDER BY i."issuedAt" DESC, i.id DESC
+    LIMIT 2`;
+  return { count: rows[0]?.count ?? 0, amountCents: rows[0]?.amountCents ?? 0,
+    newest: rows.map(({ id, totalCents, loadDescription, pickupCity, deliveryCity }) => ({ id, totalCents, loadDescription, pickupCity, deliveryCity })) };
 }
 
 const payoutRelations = { invoice: { select: { shipmentId: true } } } as const;
