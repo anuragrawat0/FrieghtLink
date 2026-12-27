@@ -27,7 +27,10 @@ type Assignment = { shipmentId: string; carrier: string; rateCents: number };
 type View = { load: Load; bids: BidDetail[]; offset: number; hasMore: boolean; assignment?: Assignment };
 type Action = OfferAction | LoadAction | "cancel";
 
-const events = { shipper: ["bid:updated", "load:assigned"], carrier: ["bid:updated", "load:assigned", "carrier:verificationChanged"] };
+const events = { shipper: ["bid:updated", "load:assigned"], carrier: ["bid:updated", "load:assigned", "load:availability", "carrier:verificationChanged"] };
+/** The API answers a carrier's offer with one of these once the load has closed. A bid only closes together with its load. */
+const closedCodes = ["LOAD_NOT_OPEN", "BID_NOT_ACTIVE"];
+const closedReason = "The shipper chose another carrier or cancelled the load.";
 
 async function readView(id: string, role: LoadRole, offset: number, signal: AbortSignal): Promise<View> {
   const { data: load } = await apiFetch<Load>(`/loads/${id}`, { signal });
@@ -108,8 +111,13 @@ export function LoadDetailPage({ role, id }: { role: LoadRole; id: string }) {
   const [phase, setPhase] = useState<ActionPhase>("idle");
   const [active, setActive] = useState<Action>();
   const [cancelling, setCancelling] = useState(false);
+  const [refused, setRefused] = useState(false);
+  const [seen, setSeen] = useState(shown?.value.load);
+  if (shown && shown.value.load !== seen) setSeen(shown.value.load);
   const { json: write } = useRequestScope();
   const shipper = role === "shipper";
+  // A carrier without a bid can only read an open load, so this says that it has closed, but not how.
+  const gone = !shipper && error instanceof ApiError && error.status === 404;
 
   useLiveEvents(refresh, events[role], id);
 
@@ -127,7 +135,12 @@ export function LoadDetailPage({ role, id }: { role: LoadRole; id: string }) {
   }
   const finish = {
     onSuccess: () => update(() => setPhase("idle")),
-    onError: (failure: unknown) => { setPhase("idle"); setActionError(errorMessage(failure, "That did not go through. Try again.")); refresh(); },
+    onError: (failure: unknown) => {
+      setPhase("idle");
+      if (!shipper && failure instanceof ApiError && closedCodes.includes(failure.code)) setRefused(true);
+      else setActionError(errorMessage(failure, "That did not go through. Try again."));
+      refresh();
+    },
   };
   function send(action: Action, path: `/${string}`, body?: object) {
     start(action);
@@ -140,14 +153,17 @@ export function LoadDetailPage({ role, id }: { role: LoadRole; id: string }) {
     write(`/loads/${id}`, { init: { method: "PATCH", body: JSON.stringify(input) }, ...finish, onSuccess: action === "publish" ? publish : () => update(() => { setPhase("idle"); toast.success("Changes saved"); }) });
   }
 
-  const readError = error !== undefined && (error instanceof ApiError && error.code === "CARRIER_NOT_APPROVED"
+  const readError = error !== undefined && !gone && (error instanceof ApiError && error.code === "CARRIER_NOT_APPROVED"
     ? "Your carrier profile has to be approved before you can see loads." : errorMessage(error, "Could not load the details."));
-  if (blocked && !shown) return <RetryPanel page title="This load did not open" message={readError || ""} retry={retry} retrying={retrying} />;
-  if (!shown) return <DetailSkeleton />;
+  // The route of a load that closes on screen stays, and only the form makes way for the message.
+  const view: View | undefined = shown?.value ?? (gone && seen ? { load: seen, bids: [], offset: 0, hasMore: false } : undefined);
+  if (gone && !view) return <RetryPanel page title="This load is no longer open" message={closedReason} retry={retry} retrying={retrying} />;
+  if (blocked && !view) return <RetryPanel page title="This load did not open" message={readError || ""} retry={retry} retrying={retrying} />;
+  if (!view) return <DetailSkeleton />;
 
   // The bids, their count and the pager all describe the page on screen, not the one still loading.
-  const { load, bids, offset, hasMore, assignment } = shown.value;
-  const open = load.status === "OPEN";
+  const { load, bids, offset, hasMore, assignment } = view;
+  const open = load.status === "OPEN" && !gone && !refused;
   const draft = load.status === "DRAFT";
   const offer = (target: Bid, amountCents: number, action: OfferAction = "offer") =>
     send(action, `/bids/${target.id}/offers`, { amountCents, expectedRevision: target.currentRevision });
@@ -163,27 +179,29 @@ export function LoadDetailPage({ role, id }: { role: LoadRole; id: string }) {
     return <OfferForm {...form} accept={isAgreed(target) ? "Carrier agreed — Accept" : `Accept ${formatRate(current.amountCents)}`} label="Or counter with" submitLabel="Send counteroffer"
       onAccept={() => send("accept", `/bids/${target.id}/accept`, { expectedRevision: target.currentRevision })} onOffer={(cents) => offer(target, cents)} />;
   }
+  const closed = !open || bid?.status === "CLOSED";
+  const closedTitle = load.status === "CANCELLED" ? "This load was cancelled" : "This load is no longer open";
   function carrierFooter(target: BidDetail) {
     if (target.status === "ACCEPTED") return <Outcome title={`You have this load at ${formatRate(target.currentOffer.amountCents)}`} action={shipmentLink}>Record the pickup and delivery on the shipment.</Outcome>;
-    if (!open || target.status !== "ACTIVE") return <p className="text-ink-muted">This bid is closed. The shipper chose another carrier or cancelled the load.</p>;
+    if (closed) return <Outcome title={closedTitle}>{target.status === "ACTIVE" ? "You can no longer change your bid." : `This bid is closed.${load.status === "CANCELLED" ? "" : ` ${closedReason}`}`}</Outcome>;
     const { authorRole, amountCents } = target.currentOffer;
     if (authorRole === "CARRIER") return <p className="text-ink-muted">{isAgreed(target) ? "You agreed to the shipper's price. The shipper confirms the booking." : "Your offer is with the shipper. You can act again when they reply."}</p>;
     return <OfferForm {...form} accept={`Agree to ${formatRate(amountCents)}`} label="Or counter with" submitLabel="Send counteroffer" note="The shipper will confirm the booking."
       onAccept={() => offer(target, amountCents, "accept")} onOffer={(cents) => offer(target, cents)} />;
   }
-  /** Swaps the reply area when it is the other side's turn, and gives every revision an empty form. */
-  const footer = (target: BidDetail) => <AnimatePresence mode="wait" initial={false}>
+  /** Swaps the reply area when it is the other side's turn, and gives every revision an empty form. A closed load takes the form away at once. */
+  const footer = (target: BidDetail) => !shipper && closed && target.status !== "ACCEPTED" ? carrierFooter(target) : <AnimatePresence mode="wait" initial={false}>
     <motion.div key={`${target.id}/${target.currentRevision}/${target.status}/${load.status}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={swap}>
       {shipper ? shipperFooter(target) : carrierFooter(target)}
     </motion.div>
   </AnimatePresence>;
 
-  const errors = [readError && <Notice key="read" retry={retry}>{readError}</Notice>, actionError && <Notice key="action">{actionError}</Notice>].filter(Boolean);
+  const errors = [readError && <Notice key="read" retry={retry}>{readError}</Notice>, actionError && (shipper || !closed) && <Notice key="action">{actionError}</Notice>].filter(Boolean);
   return <>
     <PageHeader back={{ href: `/${role}/loads`, label: shipper ? "All loads" : "Open loads" }} title={<Lane lane={load} />}
       description={<>{load.description.replace(/\.$/, "")}. Ready <LocalTime value={load.pickupReadyAt} />. Deliver by <LocalTime value={load.deliveryBy} />.</>}>
       {shipper && open && cancelButton}
-      <StatusBadge large live status={load.status} />
+      {(open || load.status !== "OPEN") && <StatusBadge large live status={load.status} />}
     </PageHeader>
     {!draft && errors.length > 0 && <div className="mt-5 grid gap-3">{errors}</div>}
 
@@ -199,12 +217,12 @@ export function LoadDetailPage({ role, id }: { role: LoadRole; id: string }) {
       </> : <div className="panel flex-1">{offset > 0 ? <EmptyState title="Nothing on this page" action={<Button variant="outline" onClick={() => toPage(0)}>First page</Button>}>The bids are on an earlier page.</EmptyState>
         : <EmptyState title="No bids yet" className="py-16">{open ? "Approved carriers can see this load now. Their offers appear here as they arrive." : "This load closed before any carrier bid on it."}</EmptyState>}</div>
       : <>
-        <RoutePreview still={shown.kept} className="flex-[1_1_23.75rem] lg:max-h-160" pickup={[load.pickupCity, load.pickupRegion, load.pickupLat, load.pickupLng]} delivery={[load.deliveryCity, load.deliveryRegion, load.deliveryLat, load.deliveryLng]} />
+        <RoutePreview still={shown?.kept} className="flex-[1_1_23.75rem] lg:max-h-160" pickup={[load.pickupCity, load.pickupRegion, load.pickupLat, load.pickupLng]} delivery={[load.deliveryCity, load.deliveryRegion, load.deliveryLat, load.deliveryLng]} />
         {bid ? <OffersPanel title="Your bid" bid={bid} role={role} footer={footer(bid)} />
           : <section aria-label="Your bid" className="panel flex min-w-0 flex-[1.4_1_26rem] flex-col gap-5 self-start p-5 sm:p-7">
             <h2 className="text-[1.25rem] font-medium tracking-[-0.015em]">Your bid</h2>
             {open ? <OfferForm {...form} label="Your price for the whole load (USD)" submitLabel="Place bid" onOffer={(amountCents) => send("offer", `/loads/${id}/bids`, { amountCents })}
-              note="The shipper can accept it or send a counteroffer. You take turns until one of you agrees." /> : <p className="text-ink-muted">You have no bid on this load.</p>}
+              note="The shipper can accept it or send a counteroffer. You take turns until one of you agrees." /> : <div role="alert"><Outcome title={closedTitle}>{closedReason} You can no longer bid on it.</Outcome></div>}
           </section>}
       </>}
     </div>}

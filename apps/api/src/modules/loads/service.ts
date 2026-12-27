@@ -30,10 +30,8 @@ export async function readLoadSummaries(db: Prisma.TransactionClient, ids: strin
 
 /** How many loads of a shipper are open and completed, and the newest five of any status. */
 export async function readLoadOverview(db: Prisma.TransactionClient, shipperId: string) {
-  const [counts, recent] = await Promise.all([
-    db.load.groupBy({ by: ["status"], where: { shipperId }, _count: true }),
-    db.load.findMany({ where: { shipperId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 5 }),
-  ]);
+  const counts = await db.load.groupBy({ by: ["status"], where: { shipperId }, _count: true });
+  const recent = await db.load.findMany({ where: { shipperId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 5 });
   const count = (status: LoadStatus) => counts.find((row) => row.status === status)?._count ?? 0;
   return { open: count("OPEN"), completed: count("COMPLETED"), recent: recent.map(toLoadDto) };
 }

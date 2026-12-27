@@ -37,22 +37,28 @@ afterAll(async () => {
   }
 });
 
-/** An account with an open connection. `heard` holds the availability events that reached it. */
-async function account(role: Role, verificationStatus: VerificationStatus = "APPROVED") {
-  const user = await app.prisma.user.create({ data: { email: `${prefix}${randomUUID()}@example.test`, role, displayName: role, passwordHash: "fixture" } });
-  const profile = role === "CARRIER" ? await app.prisma.carrierProfile.create({ data: { userId: user.id, verificationStatus, verificationRevision: 1 } }) : undefined;
-  const token = await app.auth.signAccessToken(user.id);
+/** Opens a connection. `heard` holds the availability events that reached it. */
+async function connect(token: string) {
   const heard: unknown[] = [];
   const socket = io(address, { auth: { token }, transports: ["websocket"], reconnection: false, forceNew: true });
   sockets.push(socket);
   socket.on("load:availability", (...payload) => heard.push(...payload));
   await new Promise<void>((resolve, reject) => { socket.once("connect", resolve).once("connect_error", reject); });
+  return heard;
+}
+
+/** An account with an open connection. */
+async function account(role: Role, verificationStatus: VerificationStatus = "APPROVED") {
+  const user = await app.prisma.user.create({ data: { email: `${prefix}${randomUUID()}@example.test`, role, displayName: role, passwordHash: "fixture" } });
+  const profile = role === "CARRIER" ? await app.prisma.carrierProfile.create({ data: { userId: user.id, verificationStatus, verificationRevision: 1 } }) : undefined;
+  const token = await app.auth.signAccessToken(user.id);
+  const heard = await connect(token);
   const post = async (path: string, payload: object = {}) => {
     const response = await app.inject({ method: "POST", url: `/api/v1${path}`, headers: { authorization: `Bearer ${token}` }, payload });
     expect(response.statusCode, response.body).toBeLessThan(300);
     return response.json().data;
   };
-  return { profileId: profile?.id, heard, post };
+  return { id: user.id, profileId: profile?.id, heard, post };
 }
 type Account = Awaited<ReturnType<typeof account>>;
 
@@ -152,5 +158,32 @@ it("announces only the committed publish when the first transaction rolls back a
     expect(carrier.heard).toEqual([{ loadId, status: "OPEN" }]);
   } finally {
     attempts.mockRestore();
+  }
+});
+
+it("checks each connection of a carrier again after the approval read", async () => {
+  const [shipper, carrier] = [await account("SHIPPER"), await account("CARRIER")];
+  const loadId = await draft(shipper);
+  const read = app.prisma.carrierProfile.findMany.bind(app.prisma.carrierProfile);
+  const minute = 60_000;
+  const start = Date.now();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const spy = vi.spyOn(app.prisma.carrierProfile, "findMany");
+  try {
+    vi.setSystemTime(start + 30 * minute);
+    const later = await connect(await app.auth.signAccessToken(carrier.id));
+    // The first session runs out while the approval is being read.
+    spy.mockImplementationOnce(((args: Parameters<typeof read>[0]) => {
+      vi.setSystemTime(start + 61 * minute);
+      return read(args);
+    }) as never);
+    await shipper.post(`/loads/${loadId}/publish`);
+    await vi.waitFor(() => expect(later).toEqual([{ loadId, status: "OPEN" }]));
+    await settle();
+    expect(spy).toHaveBeenCalledOnce();
+    expect(carrier.heard).toEqual([]);
+  } finally {
+    spy.mockRestore();
+    vi.useRealTimers();
   }
 });

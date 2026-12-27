@@ -47,19 +47,17 @@ export async function listShipments(db: Prisma.TransactionClient, user: Authenti
 
 /** Shipments of one shipper on the road, the one that arrives next, and how many arrived by their deadline. */
 export async function readShipmentOverview(db: Prisma.TransactionClient, shipperId: string) {
-  const [[totals], next] = await Promise.all([
-    db.$queryRaw<{ inTransit: number; arrivals: number; onTime: number }[]>`
-      SELECT (COUNT(*) FILTER (WHERE s.status = 'IN_TRANSIT'))::integer AS "inTransit",
-             (COUNT(*) FILTER (WHERE s.status = 'DELIVERED'))::integer AS arrivals,
-             (COUNT(*) FILTER (WHERE s.status = 'DELIVERED' AND s."deliveryArrivedAt" <= l."deliveryBy"))::integer AS "onTime"
-      FROM "Shipment" s
-      JOIN "Load" l ON l.id = s."loadId"
-      WHERE l."shipperId" = ${shipperId}::uuid`,
-    db.shipment.findFirst({
-      where: { status: "IN_TRANSIT", load: { shipperId } }, select: { id: true, currentEtaAt: true },
-      orderBy: [{ currentEtaAt: { sort: "asc", nulls: "last" } }, { assignedAt: "desc" }, { id: "desc" }],
-    }),
-  ]);
+  const [totals] = await db.$queryRaw<{ inTransit: number; arrivals: number; onTime: number }[]>`
+    SELECT (COUNT(*) FILTER (WHERE s.status = 'IN_TRANSIT'))::integer AS "inTransit",
+           (COUNT(*) FILTER (WHERE s.status = 'DELIVERED'))::integer AS arrivals,
+           (COUNT(*) FILTER (WHERE s.status = 'DELIVERED' AND s."deliveryArrivedAt" <= l."deliveryBy"))::integer AS "onTime"
+    FROM "Shipment" s
+    JOIN "Load" l ON l.id = s."loadId"
+    WHERE l."shipperId" = ${shipperId}::uuid`;
+  const next = await db.shipment.findFirst({
+    where: { status: "IN_TRANSIT", load: { shipperId } }, select: { id: true, currentEtaAt: true },
+    orderBy: [{ currentEtaAt: { sort: "asc", nulls: "last" } }, { assignedAt: "desc" }, { id: "desc" }],
+  });
   return { ...totals, nextArrival: next && { shipmentId: next.id, currentEtaAt: next.currentEtaAt?.toISOString() ?? null } };
 }
 

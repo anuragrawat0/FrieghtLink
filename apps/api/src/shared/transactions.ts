@@ -5,6 +5,14 @@ import { isTransactionConflict } from "./errors.js";
 
 const maxAttempts = 5;
 
+/** Every query in the callback sees the same committed state, on one connection. Run them one after another. Nothing can be written. */
+export function withReadSnapshot<T>(prisma: PrismaClient, operation: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`;
+    return operation(tx);
+  });
+}
+
 // The callback runs again on conflict. Read current state inside it and keep I/O outside it.
 export async function withSerializableTransaction<T>(
   prisma: PrismaClient,

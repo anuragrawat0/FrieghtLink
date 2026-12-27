@@ -180,8 +180,9 @@ it("runs the same number of queries for any number of loads and bids", async () 
     for (const shipper of [await shipperWith(1, []), await shipperWith(1, carriers.slice(0, 1)), await shipperWith(20, carriers)]) {
       counts.push(await countQueries(() => overview(shipper)));
     }
-    // One for the account, two for loads, two for shipments, and one each for bids and invoices.
-    expect(counts).toEqual([7, 7, 7]);
+    // One for the account, then two for loads, two for shipments, and one each for bids and invoices, between the three
+    // that begin, set up and end their transaction.
+    expect(counts).toEqual([10, 10, 10]);
 
     const onePage = await countQueries(() => get(carriers[0], "/bids?limit=1"));
     expect(await countQueries(() => get(carriers[0], "/bids?limit=20"))).toBe(onePage);

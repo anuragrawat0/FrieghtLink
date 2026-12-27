@@ -13,6 +13,8 @@ const agreedCount = 14;
 let browser;
 let shipper;
 let carrier;
+let rival;
+let newcomer;
 
 /** Calls the API directly, so that only the screens under test go through the browser. */
 async function call(token, method, path, body) {
@@ -26,9 +28,9 @@ async function call(token, method, path, body) {
   return data;
 }
 
-async function register(role) {
+async function register(role, name = role) {
   const { accessToken } = await call(null, "POST", "/auth/register",
-    { role, email: `${role.toLowerCase()}-${tag}@example.test`, password: `Live loads ${tag}!`, displayName: `${role} ${tag}` });
+    { role, email: `${name.toLowerCase()}-${tag}@example.test`, password: `Live loads ${tag}!`, displayName: `${name} ${tag}` });
   return accessToken;
 }
 
@@ -41,6 +43,15 @@ async function draft(name) {
   return load.id;
 }
 
+async function approve(admin, token) {
+  await call(token, "PATCH", "/carriers/me", { motorCarrierLicense: `MC-${randomBytes(4).toString("hex")}`, safetyRating: "SATISFACTORY" });
+  const certificate = new FormData();
+  certificate.append("file", new Blob(["%PDF-1.7\nLive loads certificate\n%%EOF\n"], { type: "application/pdf" }), "insurance.pdf");
+  await call(token, "PUT", "/carriers/me/insurance", certificate);
+  const { id, verificationRevision } = await call(token, "POST", "/carriers/me/verification", {});
+  await call(admin, "POST", `/admin/carriers/${id}/review`, { decision: "APPROVED", expectedRevision: verificationRevision });
+}
+
 before(async () => {
   for (const { hostname } of [origin, apiOrigin]) assert.ok(["localhost", "127.0.0.1"].includes(hostname), "Use a local browser test stack.");
   assert.ok(adminEmail && adminPassword, "Seed an admin in the isolated test database.");
@@ -48,15 +59,10 @@ before(async () => {
   browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE_PATH });
 
   let admin;
-  [shipper, carrier, { accessToken: admin }] = await Promise.all([
-    register("SHIPPER"), register("CARRIER"), call(null, "POST", "/auth/login", { email: adminEmail, password: adminPassword }),
+  [shipper, carrier, rival, newcomer, { accessToken: admin }] = await Promise.all([
+    register("SHIPPER"), register("CARRIER"), register("CARRIER", "RIVAL"), register("CARRIER", "NEWCOMER"), call(null, "POST", "/auth/login", { email: adminEmail, password: adminPassword }),
   ]);
-  await call(carrier, "PATCH", "/carriers/me", { motorCarrierLicense: `MC-${tag}`, safetyRating: "SATISFACTORY" });
-  const certificate = new FormData();
-  certificate.append("file", new Blob(["%PDF-1.7\nLive loads certificate\n%%EOF\n"], { type: "application/pdf" }), "insurance.pdf");
-  await call(carrier, "PUT", "/carriers/me/insurance", certificate);
-  const { id, verificationRevision } = await call(carrier, "POST", "/carriers/me/verification", {});
-  await call(admin, "POST", `/admin/carriers/${id}/review`, { decision: "APPROVED", expectedRevision: verificationRevision });
+  await Promise.all([carrier, rival, newcomer].map((token) => approve(admin, token)));
 
   for (let index = 0; index < loadCount; index++) {
     const loadId = await draft(`Pallets ${index}`);
@@ -163,4 +169,120 @@ test("a published load appears for a carrier without a refresh, and leaves again
   assert.equal(await row("Later pallets").count(), 1);
   assert.equal(await list.page.evaluate(() => window.sameDocument), true);
   assert.deepEqual([...list.problems, ...overview.problems, ...desk.problems], []);
+});
+
+async function publish(name) {
+  const loadId = await draft(name);
+  await call(shipper, "POST", `/loads/${loadId}/publish`, {});
+  return loadId;
+}
+
+/** A bid of $1,200 that the shipper has countered at $1,100, so that it is the carrier's turn. */
+async function counteredBid(token, loadId) {
+  const bid = await call(token, "POST", `/loads/${loadId}/bids`, { amountCents: 120_000 });
+  return call(shipper, "POST", `/bids/${bid.id}/offers`, { amountCents: 110_000, expectedRevision: 1 });
+}
+
+/** The two carriers of a load while it is open: one without a bid, one with a bid, and both halfway through an amount. */
+async function openForms(loadId) {
+  const [without, withBid] = await Promise.all([openPage(newcomer, `/carrier/loads/${loadId}`), openPage(carrier, `/carrier/loads/${loadId}`)]);
+  await without.page.getByLabel("Your price for the whole load (USD)").waitFor();
+  await withBid.page.getByRole("button", { name: "Agree to $1,100.00" }).waitFor();
+  await Promise.all([settle(without), settle(withBid)]);
+  await without.page.getByLabel("Your price for the whole load (USD)").fill("1,05");
+  await withBid.page.getByLabel("Or counter with").fill("1,15");
+  return { without, withBid };
+}
+
+const main = (page) => page.getByRole("main");
+const history = (page) => page.getByRole("list", { name: "Offers so far" }).getByRole("listitem");
+
+/** Nothing is left to type in or to press, and the only thing said is that the load has closed. */
+async function assertClosed({ page, problems }, message) {
+  await main(page).getByText(message, { exact: true }).waitFor();
+  assert.equal(await main(page).getByRole("textbox").count(), 0, "The form is gone.");
+  assert.equal(await main(page).getByRole("button", { name: /Place bid|Agree to|Send counteroffer|Sending|Try again/ }).count(), 0, "No button of the form is left.");
+  assert.equal(await main(page).getByText(message, { exact: true }).count(), 1, "It is said once.");
+  assert.equal(await page.getByText(/not found|did not open|did not go through|no longer active|Try again/).count(), 0, "No generic error.");
+  assert.deepEqual(problems, []);
+}
+
+test("a carrier with the form open sees that the shipper cancelled the load", { timeout: 60_000 }, async () => {
+  const loadId = await publish("Cancelled pallets");
+  await counteredBid(carrier, loadId);
+  const { without, withBid } = await openForms(loadId);
+
+  const desk = await openPage(shipper, `/shipper/loads/${loadId}`);
+  await desk.page.getByRole("button", { name: "Cancel load" }).click();
+  await desk.page.getByRole("alertdialog").getByRole("button", { name: "Cancel load" }).click();
+
+  await assertClosed(without, "This load is no longer open");
+  assert.ok(await main(without.page).getByRole("alert").filter({ hasText: "This load is no longer open" }).isVisible());
+  assert.ok(await without.page.getByRole("heading", { name: /New York.*Boston/s }).isVisible(), "The route stays.");
+  assert.equal(await main(without.page).getByText("Open", { exact: true }).count(), 0, "The load is not called open any more.");
+  await assertClosed(withBid, "This load was cancelled");
+  assert.equal(await history(withBid.page).count(), 2);
+  await main(withBid.page).getByText("This bid is closed.").waitFor();
+
+  // The final status is what a later visit shows too.
+  await Promise.all([without.page.reload(), withBid.page.reload()]);
+  await without.page.getByRole("heading", { name: "This load is no longer open" }).waitFor();
+  assert.equal(await without.page.getByLabel("Your price for the whole load (USD)").count(), 0);
+  await assertClosed(withBid, "This load was cancelled");
+  assert.equal(await history(withBid.page).count(), 2);
+});
+
+test("a carrier with the form open sees that the load went to someone else", { timeout: 60_000 }, async () => {
+  const loadId = await publish("Assigned pallets");
+  await counteredBid(carrier, loadId);
+  await call(rival, "POST", `/loads/${loadId}/bids`, { amountCents: 100_000 });
+  const { without, withBid } = await openForms(loadId);
+  const winner = await openPage(rival, `/carrier/loads/${loadId}`);
+  await winner.page.getByText("Your offer is with the shipper.").waitFor();
+
+  const desk = await openPage(shipper, `/shipper/loads/${loadId}`);
+  await desk.page.getByRole("button", { name: `RIVAL ${tag}` }).click();
+  await desk.page.getByRole("button", { name: "Accept $1,000.00" }).click();
+
+  await assertClosed(without, "This load is no longer open");
+  await assertClosed(withBid, "This load is no longer open");
+  assert.equal(await history(withBid.page).count(), 2);
+  await main(withBid.page).getByText("This bid is closed. The shipper chose another carrier or cancelled the load.").waitFor();
+  for (const { page } of [without, withBid]) assert.equal(await page.getByText(/RIVAL|\$1,000/).count(), 0, "Neither the winner nor the price is shown.");
+  await winner.page.getByText("You have this load at $1,000.00").waitFor();
+  assert.equal(await main(winner.page).getByText("no longer open").count(), 0);
+});
+
+test("an offer sent at the moment of the cancellation gets the same message", { timeout: 60_000 }, async () => {
+  const loadId = await publish("Contested pallets");
+  await counteredBid(carrier, loadId);
+  const { without, withBid } = await openForms(loadId);
+
+  // Both offers have left the browser when the load is cancelled. No later read gets through, so the refusal alone has to do.
+  const cancelled = Promise.withResolvers();
+  const sent = [without, withBid].map(async ({ page }) => {
+    const offer = Promise.withResolvers();
+    await page.route("**/api/v1/**", async (route) => {
+      if (route.request().method() === "POST") {
+        offer.resolve();
+        await cancelled.promise;
+      } else if (route.request().method() === "GET") return;
+      await route.continue();
+    });
+    return offer;
+  });
+  const offers = await Promise.all(sent);
+  await without.page.getByLabel("Your price for the whole load (USD)").fill("1,050");
+  await withBid.page.getByLabel("Or counter with").fill("1,150");
+  await Promise.all([without.page.getByRole("button", { name: "Place bid" }).click(), withBid.page.getByRole("button", { name: "Send counteroffer" }).click()]);
+  await Promise.all(offers.map(({ promise }) => promise));
+  await call(shipper, "POST", `/loads/${loadId}/cancel`, {});
+  cancelled.resolve();
+  await Promise.all([assertClosed(without, "This load is no longer open"), assertClosed(withBid, "This load is no longer open")]);
+
+  // Once the load can be read again, the carrier with a bid learns how it ended.
+  await Promise.all([without, withBid].map(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" })));
+  await withBid.page.reload();
+  await assertClosed(withBid, "This load was cancelled");
+  assert.equal(await history(withBid.page).count(), 2);
 });

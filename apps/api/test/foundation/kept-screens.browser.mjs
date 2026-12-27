@@ -955,5 +955,6 @@ test("a load closed while a carrier opens its row cannot still offer bidding", {
   release();
   await page.waitForTimeout(800);
   assert.equal(await page.getByRole("button", { name: "Place bid" }).isVisible(), false, "A cancelled load still offers Place bid");
-  await page.getByRole("alert").waitFor();
+  // Next.js keeps an empty alert of its own outside the page content.
+  await page.getByRole("main").getByRole("alert").filter({ hasText: "This load is no longer open" }).waitFor();
 });
