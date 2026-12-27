@@ -4,6 +4,7 @@ import { buildApp } from "../../src/app.js";
 import { readConfig } from "../../src/config.js";
 import type { Role } from "../../src/generated/prisma/client.js";
 import * as loads from "../../src/modules/loads/service.js";
+import { isAgreed as shownAgreed } from "../../../web/src/features/bids/types.js";
 import { requireTestDatabaseUrl } from "../setup/database.js";
 
 const prefix = `bids-${randomUUID()}-`;
@@ -133,7 +134,10 @@ it("negotiates, assigns atomically, emits private updates, and replays with curr
     ]);
     expect((await request(loser, `/bids?loadId=${loadId}&status=CLOSED`)).json().data).toMatchObject([{ id: competingId }]);
     expect((await request(winner, `/bids?loadId=${loadId}&status=CLOSED`)).json().data).toEqual([]);
-    expect((await request(winner, `/bids?loadId=${loadId}&status=ACCEPTED`)).json().data).toEqual([assigned.bid]);
+    const { description, pickupCity, pickupRegion, deliveryCity, deliveryRegion, pickupReadyAt } = assigned.load;
+    expect((await request(winner, `/bids?loadId=${loadId}&status=ACCEPTED`)).json().data).toEqual([
+      { ...assigned.bid, agreed: false, load: { description, pickupCity, pickupRegion, deliveryCity, deliveryRegion, pickupReadyAt } },
+    ]);
     expect((await request(admin, `/loads/${loadId}/bids?status=ACCEPTED&limit=1`)).json()).toEqual({
       data: [assigned.bid], meta: { limit: 1, offset: 0, hasMore: false },
     });
@@ -159,6 +163,54 @@ it("negotiates, assigns atomically, emits private updates, and replays with curr
   } finally {
     emit.mockRestore();
   }
+});
+
+it("marks a carrier's own bid as agreed while its price matches the shipper's last one", async () => {
+  const shipper = await account("SHIPPER", "Owner");
+  const carrier = await account("CARRIER", "Bidder");
+  const loadId = await openLoad(shipper);
+  const bidId = await bidFor(carrier, loadId);
+  const own = async () => (await request(carrier, "/bids")).json().data;
+  expect(await own()).toMatchObject([{ id: bidId, agreed: false, load: { description: "Test load", pickupCity: "New York", deliveryCity: "Boston" } }]);
+  await counter(shipper, bidId, 1, 110_000);
+  expect(await own()).toMatchObject([{ currentRevision: 2, agreed: false }]);
+  await counter(carrier, bidId, 2, 110_000);
+  expect(await own()).toMatchObject([{ currentRevision: 3, agreed: true }]);
+  // The shipper's list of bids keeps its documented fields.
+  const [listed] = (await request(shipper, `/loads/${loadId}/bids`)).json().data;
+  expect(listed).not.toHaveProperty("agreed");
+  expect(listed).not.toHaveProperty("load");
+  await counter(shipper, bidId, 3, 105_000);
+  await counter(carrier, bidId, 4, 108_000);
+  expect(await own()).toMatchObject([{ currentRevision: 5, agreed: false }]);
+});
+
+it("matches agreement on all three screens and exposes only the losing carrier's own records", async () => {
+  const shipper = await account("SHIPPER", "Owner");
+  const carrier = await account("CARRIER", "Bidder");
+  const winner = await account("CARRIER", "Winner");
+  const loadId = await openLoad(shipper);
+  const id = await bidFor(carrier, loadId);
+  const check = async (agreed: boolean) => {
+    const detail = (await request(shipper, `/bids/${id}`)).json().data;
+    const [mine] = (await request(carrier, `/bids?loadId=${loadId}`)).json().data;
+    const { offers, ...ownBid } = (await request(carrier, `/bids/${id}`)).json().data;
+    const { description, pickupCity, pickupRegion, deliveryCity, deliveryRegion, pickupReadyAt } =
+      (await request(carrier, `/loads/${loadId}`)).json().data;
+    expect(mine).toEqual({ ...ownBid, agreed, load: { description, pickupCity, pickupRegion, deliveryCity, deliveryRegion, pickupReadyAt } });
+    expect(shownAgreed(detail)).toBe(agreed);
+    const waiting = (await request(shipper, "/overview")).json().data.attention.offers;
+    expect(waiting.find((offer: { bidId: string }) => offer.bidId === id)?.agreed ?? false).toBe(agreed);
+  };
+  await check(false);
+  await counter(shipper, id, 1);
+  await check(false);
+  await counter(carrier, id, 2);
+  await check(true);
+  const winning = await bidFor(winner, loadId);
+  expect((await accept(shipper, winning)).statusCode).toBe(200);
+  await check(false);
+  expect((await request(carrier, `/bids?loadId=${loadId}&status=ACCEPTED`)).json().data).toEqual([]);
 });
 
 it("enforces participant scopes, current approval, and strict request validation", async () => {

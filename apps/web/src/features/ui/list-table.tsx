@@ -1,7 +1,8 @@
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { cn } from "../../lib/utils";
+import { enter } from "./motion";
 
 export type Column<T> = {
   header: string;
@@ -13,15 +14,27 @@ export type Column<T> = {
   beside?: boolean;
 };
 
-function Row<T>({ row, columns, version, opens }: { row: T; columns: Column<T>[]; version: string; opens?: boolean }) {
+const prefersStill = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function Row<T>({ row, columns, version, opens, onScreen }: {
+  row: T; columns: Column<T>[]; version: string; opens?: boolean;
+  /** Whether the table was already there when this row came. */
+  onScreen: RefObject<boolean>;
+}) {
   const element = useRef<HTMLTableRowElement>(null);
   const seen = useRef(version);
   const paired = columns.some(({ beside }) => beside);
+  // A row that joins later fades in, once. The rows that a table opens with do not.
+  useLayoutEffect(() => {
+    if (!onScreen.current || prefersStill()) return;
+    const fade = element.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: enter.duration * 1_000, easing: "ease-out" });
+    return () => fade?.cancel();
+  }, [onScreen]);
   // Rows never move on a background refetch. One whose content changed tints and clears.
   useEffect(() => {
     if (seen.current === version) return;
     seen.current = version;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (prefersStill()) return;
     element.current?.animate([{ backgroundColor: "var(--cobalt-soft)" }, { backgroundColor: "transparent" }], { duration: 1_200, easing: "ease-out" });
   }, [version]);
 
@@ -43,18 +56,28 @@ function Row<T>({ row, columns, version, opens }: { row: T; columns: Column<T>[]
   </tr>;
 }
 
-export function ListTable<T extends { id: string }>({ label, columns, rows, opens }: {
+export function ListTable<T extends { id: string }>({ label, columns, rows, opens, wasEmpty = false }: {
   label: string; columns: Column<T>[]; rows: T[];
+  /** The list was on screen without any rows, so even the first ones are new. */
+  wasEmpty?: boolean;
   /** Rows lead somewhere, so each one ends in a chevron. */
   opens?: boolean;
 }) {
+  const onScreen = useRef(wasEmpty);
+  // The effects of the first rows run before this one, so only later rows find it true.
+  useLayoutEffect(() => {
+    const before = onScreen.current;
+    onScreen.current = true;
+    return () => { onScreen.current = before; };
+  }, []);
+
   return <div className="@container"><table role="table" aria-label={label} className="w-full border-collapse @max-4xl:block">
     <thead role="rowgroup" className="@max-4xl:sr-only">
       <tr role="row" className="border-b">{columns.map(({ header, className, align }) => <th key={header} role="columnheader" scope="col"
         className={cn("px-6 py-3.25 text-left text-xs font-medium text-ink-muted", align === "right" && "text-right", className)}>{header}</th>)}{opens && <th aria-hidden="true" className="w-9" />}</tr>
     </thead>
     <tbody role="rowgroup" className="@max-4xl:block">
-      {rows.map((row) => <Row key={row.id} row={row} columns={columns} version={JSON.stringify(row)} opens={opens} />)}
+      {rows.map((row) => <Row key={row.id} row={row} columns={columns} version={JSON.stringify(row)} opens={opens} onScreen={onScreen} />)}
     </tbody>
   </table></div>;
 }

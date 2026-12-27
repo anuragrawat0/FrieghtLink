@@ -2,78 +2,58 @@
 
 import { Check, MessageSquareText, ReceiptText } from "lucide-react";
 import { apiFetch } from "../../lib/api";
-import { formatRate, isAgreed, mayBeAgreed, type Bid, type BidDetail } from "../bids/types";
-import type { Invoice } from "../billing/types";
+import { formatRate } from "../bids/types";
 import { CreateLoadButton, RecentLoads } from "../loads/LoadsPage";
 import type { Load } from "../loads/types";
-import type { Shipment } from "../shipments/types";
 import { EmptyState, errorMessage, PageHeader, RetryPanel } from "../ui/page";
 import { LocalTime, Notice } from "../ui/presentation";
 import { useKeptQuery, type Screen } from "../ui/use-kept-query";
 import { useLiveEvents } from "../ui/use-live-refresh";
-import { Attention, ListPanel, LiveTile, nextArrival, OverviewSkeleton, readAll, Stat, StatStrip, type AttentionItem, type Rows } from "./parts";
+import { Attention, ListPanel, LiveTile, OverviewSkeleton, Stat, StatStrip, type AttentionItem } from "./parts";
 
 const events = ["bid:updated", "load:assigned", "invoice:updated", "payment:updated"];
-/** Bids are read per load, so only for the newest open ones. */
-const bidLoads = 20;
 const maxItems = 5;
 
-type LoadBids = { load: Load; bids: Rows<Bid>; agreed: Set<string> };
-type View = { open: Rows<Load>; offers: LoadBids[]; transit: Rows<Shipment>; invoices: Rows<Invoice>; completed: Rows<Load>; delivered: Rows<Shipment>; recent: Load[] };
+type About = { loadDescription: string; pickupCity: string; deliveryCity: string };
+type WaitingOffer = About & { bidId: string; loadId: string; carrierDisplayName: string; amountCents: number; agreed: boolean; firstBid: boolean };
+type Overview = {
+  openLoads: number; activeBids: number; inTransit: number; completedLoads: number; unpaidInvoices: number; amountToPayCents: number;
+  punctuality: { arrivals: number; onTime: number };
+  nextArrival: { shipmentId: string; currentEtaAt: string | null } | null;
+  /** Up to five waiting offers, agreed prices first, and the newest two unpaid invoices. `offerCount` covers every waiting offer. */
+  attention: { offerCount: number; offers: WaitingOffer[]; invoices: (About & { id: string; totalCents: number })[] };
+  recentLoads: Load[];
+};
 
-async function readBids(load: Load, signal: AbortSignal): Promise<LoadBids> {
-  const bids = await readAll<Bid>(`/loads/${load.id}/bids?status=ACTIVE`, signal);
-  const details = await Promise.all(bids.rows.filter(mayBeAgreed).map(async (bid) => (await apiFetch<BidDetail>(`/bids/${bid.id}`, { signal })).data));
-  return { load, bids, agreed: new Set(details.filter(isAgreed).map(({ id }) => id)) };
-}
-
-async function readView(signal: AbortSignal): Promise<View> {
-  const [open, transit, invoices, completed, delivered, recent] = await Promise.all([
-    readAll<Load>("/loads?status=OPEN", signal), readAll<Shipment>("/shipments?status=IN_TRANSIT", signal), readAll<Invoice>("/invoices?status=ISSUED", signal),
-    readAll<Load>("/loads?status=COMPLETED", signal), readAll<Shipment>("/shipments?status=DELIVERED", signal), apiFetch<Load[]>("/loads?limit=5", { signal }),
-  ]);
-  const offers = await Promise.all(open.rows.slice(0, bidLoads).map((load) => readBids(load, signal)));
-  return { open, offers, transit, invoices, completed, delivered, recent: recent.data };
-}
-
-function sumOf(invoices: Rows<Invoice>) {
-  return `${formatRate(invoices.rows.reduce((sum, { totalCents }) => sum + totalCents, 0))}${invoices.more ? "+" : ""}`;
-}
-
-function attentionItems({ offers, invoices }: View): AttentionItem[] {
-  const about = (load: { pickupCity: string; deliveryCity: string }, description: string) => `${description}, ${load.pickupCity} to ${load.deliveryCity}`;
-  const waiting = offers.flatMap(({ load, bids, agreed }) => bids.rows.filter((bid) => bid.currentOffer.authorRole === "CARRIER").map((bid) => ({ load, bid, agreed: agreed.has(bid.id), only: bids.rows.length === 1 })));
-  const item = ({ load, bid, agreed, only }: (typeof waiting)[number]): AttentionItem => {
-    const amount = formatRate(bid.currentOffer.amountCents);
+function attentionItems({ attention: { offerCount, offers, invoices }, unpaidInvoices, amountToPayCents }: Overview): AttentionItem[] {
+  const about = ({ loadDescription, pickupCity, deliveryCity }: About) => `${loadDescription}, ${pickupCity} to ${deliveryCity}`;
+  const item = (offer: WaitingOffer): AttentionItem => {
+    const { bidId, loadId, carrierDisplayName, agreed, firstBid } = offer;
+    const amount = formatRate(offer.amountCents);
     return {
-      key: bid.id, icon: agreed ? Check : MessageSquareText, primary: agreed, detail: about(load, load.description), href: `/shipper/loads/${load.id}`,
-      title: agreed ? `${bid.carrierDisplayName} agreed to ${amount}` : only && bid.currentRevision === 1 ? `First bid on your load: ${amount}` : `${bid.carrierDisplayName} offers ${amount}`,
+      key: bidId, icon: agreed ? Check : MessageSquareText, primary: agreed, detail: about(offer), href: `/shipper/loads/${loadId}`,
+      title: agreed ? `${carrierDisplayName} agreed to ${amount}` : firstBid ? `First bid on your load: ${amount}` : `${carrierDisplayName} offers ${amount}`,
       action: agreed ? "Review offer" : "See bid",
     };
   };
-  const bills: AttentionItem[] = invoices.rows.length > 2
-    ? [{ key: "invoices", icon: ReceiptText, title: `${invoices.count} invoices to pay, ${sumOf(invoices)} in total`, detail: "Each one covers a single delivered load", action: "View invoices", href: "/shipper/invoices" }]
-    : invoices.rows.map((invoice) => ({ key: invoice.id, icon: ReceiptText, title: `Invoice issued for ${formatRate(invoice.totalCents)}`, detail: about(invoice, invoice.loadDescription), action: "View invoice", href: `/shipper/invoices/${invoice.id}` }));
-  const all = [...waiting.filter(({ agreed }) => agreed).map(item), ...bills, ...waiting.filter(({ agreed }) => !agreed).map(item)];
-  if (all.length <= maxItems) return all;
-  return [...all.slice(0, maxItems - 1), { key: "more", icon: MessageSquareText, title: `${all.length - maxItems + 1} more waiting`, detail: "Open a load to see its bids", action: "See loads", href: "/shipper/loads" }];
+  const bills: AttentionItem[] = unpaidInvoices > 2
+    ? [{ key: "invoices", icon: ReceiptText, title: `${unpaidInvoices} invoices to pay, ${formatRate(amountToPayCents)} in total`, detail: "Each one covers a single delivered load", action: "View invoices", href: "/shipper/invoices" }]
+    : invoices.map((invoice) => ({ key: invoice.id, icon: ReceiptText, title: `Invoice issued for ${formatRate(invoice.totalCents)}`, detail: about(invoice), action: "View invoice", href: `/shipper/invoices/${invoice.id}` }));
+  const all = [...offers.filter(({ agreed }) => agreed).map(item), ...bills, ...offers.filter(({ agreed }) => !agreed).map(item)];
+  const total = offerCount + bills.length;
+  if (total <= maxItems) return all;
+  return [...all.slice(0, maxItems - 1), { key: "more", icon: MessageSquareText, title: `${total - maxItems + 1} more waiting`, detail: "Open a load to see its bids", action: "See loads", href: "/shipper/loads" }];
 }
 
-/** Compares recorded arrivals with the deadlines of the same loads. */
-function punctuality({ completed, delivered }: View) {
-  const deadlines = new Map(completed.rows.map((load) => [load.id, load.deliveryBy]));
-  const arrivals = delivered.rows.flatMap(({ loadId, deliveryArrivedAt }) => {
-    const deadline = deadlines.get(loadId);
-    return deadline && deliveryArrivedAt ? [Date.parse(deliveryArrivedAt) <= Date.parse(deadline)] : [];
-  });
-  const total = arrivals.length;
-  const onTime = arrivals.filter(Boolean).length;
-  if (!total) return "None delivered yet";
-  if (onTime === total && !completed.more) return total === 1 ? "It arrived on time" : total === 2 ? "Both arrived on time" : "All arrived on time";
-  return `${onTime} of ${completed.more ? "the latest " : ""}${total} arrived on time`;
+function punctualityText({ arrivals, onTime }: Overview["punctuality"]) {
+  if (!arrivals) return "None delivered yet";
+  if (onTime === arrivals) return arrivals === 1 ? "It arrived on time" : arrivals === 2 ? "Both arrived on time" : "All arrived on time";
+  return `${onTime} of ${arrivals} arrived on time`;
 }
 
-export const shipperOverview: Screen<"", View> = { name: "overview", first: () => "", read: (_, signal) => readView(signal) };
+export const shipperOverview: Screen<"", Overview> = {
+  name: "overview", first: () => "", read: async (_, signal) => (await apiFetch<Overview>("/overview", { signal })).data,
+};
 
 export function ShipperOverview() {
   const { shown, error, blocked, refresh, retry, retrying } = useKeptQuery(shipperOverview, shipperOverview.first);
@@ -82,26 +62,23 @@ export function ShipperOverview() {
   if (blocked) return <RetryPanel page title="The overview did not load" message={errorMessage(error, "Could not load the overview.")} retry={retry} retrying={retrying} />;
   if (!shown) return <OverviewSkeleton />;
   const view = shown.value;
-  const { open, offers, transit, invoices, completed, recent } = view;
-  const bidCount = offers.reduce((sum, { bids }) => sum + bids.rows.length, 0);
-  const moreBids = open.rows.length > bidLoads || offers.some(({ bids }) => bids.more);
-  const next = nextArrival(transit.rows);
+  const { openLoads, activeBids, inTransit, unpaidInvoices, nextArrival: next, recentLoads } = view;
 
   return <>
     <PageHeader title="Overview"><CreateLoadButton /></PageHeader>
     {error !== undefined && <Notice className="mt-5" retry={retry}>{errorMessage(error, "Could not update the overview.")}</Notice>}
     <StatStrip>
-      <Stat label="Open loads" value={open.count}>{bidCount}{moreBids && "+"} active {bidCount === 1 && !moreBids ? "bid" : "bids"}</Stat>
-      <Stat label="In transit" value={transit.count}>{next?.currentEtaAt ? <>{transit.rows.length === 1 ? "Arriving" : "Next arrival"} <LocalTime short value={next.currentEtaAt} /></> : next ? "At the delivery" : "Nothing on the road"}</Stat>
-      <Stat label="To pay" value={sumOf(invoices)}>{invoices.rows.length ? `${invoices.count} issued ${invoices.rows.length === 1 ? "invoice" : "invoices"}` : "No open invoices"}</Stat>
-      <Stat label="Completed loads" value={completed.count}>{punctuality(view)}</Stat>
+      <Stat label="Open loads" value={openLoads}>{activeBids} active {activeBids === 1 ? "bid" : "bids"}</Stat>
+      <Stat label="In transit" value={inTransit}>{next?.currentEtaAt ? <>{inTransit === 1 ? "Arriving" : "Next arrival"} <LocalTime short value={next.currentEtaAt} /></> : next ? "At the delivery" : "Nothing on the road"}</Stat>
+      <Stat label="To pay" value={formatRate(view.amountToPayCents)}>{unpaidInvoices ? `${unpaidInvoices} issued ${unpaidInvoices === 1 ? "invoice" : "invoices"}` : "No open invoices"}</Stat>
+      <Stat label="Completed loads" value={view.completedLoads}>{punctualityText(view.punctuality)}</Stat>
     </StatStrip>
     <div className="mt-5 flex flex-wrap items-stretch gap-5">
       <Attention items={attentionItems(view)} empty="New offers and issued invoices show up here." />
-      <LiveTile shipment={next} role="shipper" onUpdate={refresh} empty="Once a carrier picks up one of your loads, you can follow it here." />
+      <LiveTile id={next?.shipmentId} role="shipper" onUpdate={refresh} empty="Once a carrier picks up one of your loads, you can follow it here." />
     </div>
     <ListPanel title="Recent loads" href="/shipper/loads" link="All loads">
-      {recent.length ? <RecentLoads loads={recent} />
+      {recentLoads.length ? <RecentLoads loads={recentLoads} />
         : <EmptyState title="No loads yet" action={<CreateLoadButton />}>Post your first load and approved carriers can start bidding on it.</EmptyState>}
     </ListPanel>
   </>;

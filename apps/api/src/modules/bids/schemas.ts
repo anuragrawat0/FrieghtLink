@@ -1,6 +1,6 @@
 import { BidStatus } from "../../generated/prisma/enums.js";
 import { limit, objectSchema, offset, pageMeta, timestamp, uuid } from "../../shared/http-schemas.js";
-import { load } from "../loads/schemas.js";
+import { load, loadSummary } from "../loads/schemas.js";
 import { shipment } from "../shipments/schemas.js";
 
 const status = { type: "string", enum: Object.values(BidStatus) } as const;
@@ -19,6 +19,9 @@ export const bidParams = objectSchema({ bidId: uuid });
 export const loadBidsQuery = objectSchema({ limit, offset, status }, []);
 export const ownBidsQuery = objectSchema({ limit, offset, status, loadId: uuid }, []);
 export const bidListResponse = objectSchema({ data: { type: "array", items: bid }, meta: pageMeta });
+export const ownBidListResponse = objectSchema({
+  data: { type: "array", items: objectSchema({ ...bid.properties, agreed: { type: "boolean" }, load: loadSummary }) }, meta: pageMeta,
+});
 export const bidDetailResponse = objectSchema({ data: detail });
 export const acceptResponse = objectSchema({ data: objectSchema({ load, bid, shipment }) });
 export const createInput = objectSchema({ amountCents });

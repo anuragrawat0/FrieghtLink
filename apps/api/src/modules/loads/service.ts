@@ -19,6 +19,23 @@ export function toLoadDto(load: Load) {
     createdAt: createdAt.toISOString(), updatedAt: updatedAt.toISOString() };
 }
 
+/** The part of a load that a list of bids shows, by load ID. */
+export async function readLoadSummaries(db: Prisma.TransactionClient, ids: string[]) {
+  const loads = await db.load.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, description: true, pickupCity: true, pickupRegion: true, deliveryCity: true, deliveryRegion: true, pickupReadyAt: true },
+  });
+  return new Map(loads.map(({ id, pickupReadyAt, ...load }) => [id, { ...load, pickupReadyAt: pickupReadyAt.toISOString() }]));
+}
+
+/** How many loads of a shipper are open and completed, and the newest five of any status. */
+export async function readLoadOverview(db: Prisma.TransactionClient, shipperId: string) {
+  const counts = await db.load.groupBy({ by: ["status"], where: { shipperId }, _count: true });
+  const recent = await db.load.findMany({ where: { shipperId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 5 });
+  const count = (status: LoadStatus) => counts.find((row) => row.status === status)?._count ?? 0;
+  return { open: count("OPEN"), completed: count("COMPLETED"), recent: recent.map(toLoadDto) };
+}
+
 export async function readLoadForBids(db: Prisma.TransactionClient, id: string) {
   const load = await db.load.findUnique({ where: { id } });
   if (!load) throw notFound();
@@ -109,25 +126,28 @@ export async function publishLoad(app: FastifyInstance, user: AuthenticatedUser,
     requireSchedule(load.pickupReadyAt, load.deliveryBy, true);
     return tx.load.update({ where: { id }, data: { status: "OPEN" } });
   });
+  await app.emitLoadAvailability({ loadId: id, status: "OPEN" });
   return toLoadDto(published);
 }
 
 export async function cancelLoad(app: FastifyInstance, user: AuthenticatedUser, id: string) {
-  const { load, bids } = await withSerializableTransaction(app.prisma, async (tx) => {
+  const { load, bids, wasOpen } = await withSerializableTransaction(app.prisma, async (tx) => {
     const load = await ownLoad(tx, user, id);
-    if (load.status === "CANCELLED") return { load, bids: [] };
+    if (load.status === "CANCELLED") return { load, bids: [], wasOpen: false };
     if (load.status !== "DRAFT" && load.status !== "OPEN") {
       throw new AppError(409, "LOAD_NOT_CANCELLABLE", "Only draft and open loads can be cancelled.");
     }
     const cancelled = await tx.load.update({ where: { id }, data: { status: "CANCELLED" } });
     const closedIds = await closeActiveBidsForLoad(tx, load.id);
     const bids = closedIds.length ? await readClosedBidNotifications(tx, closedIds) : [];
-    return { load: cancelled, bids };
+    return { load: cancelled, bids, wasOpen: load.status === "OPEN" };
   });
   for (const bid of bids) {
     const payload = { loadId: load.id, bidId: bid.id, status: "CLOSED", currentRevision: bid.currentRevision } as const;
     app.emitToUser(load.shipperId, "bid:updated", payload);
     app.emitToUser(bid.carrierProfile.userId, "bid:updated", payload);
   }
+  // Carriers never knew about a draft, so its end is not announced either.
+  if (wasOpen) await app.emitLoadAvailability({ loadId: id, status: "CANCELLED" });
   return toLoadDto(load);
 }

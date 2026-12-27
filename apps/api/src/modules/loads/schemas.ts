@@ -27,6 +27,8 @@ export const loadPatch = { ...objectSchema(loadFields, []), minProperties: 1 };
 export const load = objectSchema({
   id: uuid, shipperId: uuid, status, ...loadFields, isSample: { type: "boolean" }, createdAt: timestamp, updatedAt: timestamp,
 });
+const { description, pickupCity, pickupRegion, deliveryCity, deliveryRegion, pickupReadyAt } = loadFields;
+export const loadSummary = objectSchema({ description, pickupCity, pickupRegion, deliveryCity, deliveryRegion, pickupReadyAt });
 export const loadResponse = objectSchema({ data: load });
 export const listResponse = objectSchema({
   data: { type: "array", items: load }, meta: pageMeta,

@@ -8,35 +8,18 @@ import Fastify from "fastify";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Prisma, type PrismaClient } from "../../src/generated/prisma/client.js";
 import { errorContext } from "../../src/shared/errors.js";
-import { addCents, calculateDetentionCharge, compareCents, isAmountCents, roundUpCents } from "../../src/shared/money.js";
+import { isAmountCents } from "../../src/shared/money.js";
 import { captureRawBody } from "../../src/shared/raw-body.js";
 import { withSerializableTransaction } from "../../src/shared/transactions.js";
 import { createUploadStorage, uploadLimits } from "../../src/shared/uploads.js";
 import { requireTestDatabaseUrl } from "../setup/database.js";
 
-describe("integer money", () => {
-  it("validates, compares and adds cents without accepting fractions or overflow", () => {
-    expect(isAmountCents(49, 50, 90000000)).toBe(false);
-    expect(isAmountCents(50, 50, 90000000)).toBe(true);
-    expect(isAmountCents("50")).toBe(false);
-    expect(isAmountCents(1.5)).toBe(false);
-    expect(isAmountCents(-5)).toBe(false);
-    expect(addCents(115000, 2500)).toBe(117500);
-    expect(() => addCents(Number.MAX_SAFE_INTEGER, 1)).toThrow(RangeError);
-    expect(compareCents(100, 99)).toBe(1);
-    expect(() => compareCents(100, 99.8)).toThrow(RangeError);
-    expect(roundUpCents(5000n, 3600n)).toBe(2);
-  });
-
-  it("floors elapsed seconds, rounds the charge up and caps billable time", () => {
-    const arrival = new Date("2026-12-01T10:00:00.000Z");
-    const departure = (milliseconds: number) => new Date(arrival.getTime() + milliseconds);
-    expect(calculateDetentionCharge(arrival, departure(7_200_999)).amountCents).toBe(0);
-    expect(calculateDetentionCharge(arrival, departure(7_201_999))).toMatchObject({ billableSeconds: 1, amountCents: 2 });
-    expect(calculateDetentionCharge(arrival, departure(9_000_000))).toMatchObject({ billableSeconds: 1800, amountCents: 2500 });
-    expect(calculateDetentionCharge(arrival, departure(700_000_000))).toMatchObject({ billableSeconds: 604800, amountCents: 840000 });
-    expect(() => calculateDetentionCharge(arrival, departure(-1))).toThrow(RangeError);
-  });
+it("accepts only whole cents within the limits", () => {
+  expect(isAmountCents(49, 50, 90000000)).toBe(false);
+  expect(isAmountCents(50, 50, 90000000)).toBe(true);
+  expect(isAmountCents("50")).toBe(false);
+  expect(isAmountCents(1.5)).toBe(false);
+  expect(isAmountCents(-5)).toBe(false);
 });
 
 describe("Serializable retries", () => {

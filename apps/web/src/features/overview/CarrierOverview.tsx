@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Button } from "../../components/ui/button";
 import { apiFetch } from "../../lib/api";
 import { cn } from "../../lib/utils";
-import { formatRate, type Bid } from "../bids/types";
+import { formatRate, type CarrierBid } from "../bids/types";
 import type { Invoice, Payout } from "../billing/types";
 import type { CarrierProfile } from "../carriers/types";
 import { VerificationBadge } from "../carriers/VerificationBadge";
@@ -19,13 +19,13 @@ import { useKeptQuery, type Screen } from "../ui/use-kept-query";
 import { useLiveEvents } from "../ui/use-live-refresh";
 import { Attention, ListPanel, LiveTile, nextArrival, OverviewSkeleton, readAll, Stat, StatStrip, type AttentionItem, type Rows } from "./parts";
 
-const events = ["carrier:verificationChanged", "bid:updated", "load:assigned", "invoice:updated", "payout:created"];
+const events = ["carrier:verificationChanged", "bid:updated", "load:assigned", "load:availability", "invoice:updated", "payout:created"];
 const maxItems = 6;
 
-type Work = { bids: Rows<Bid>; transit: Rows<Shipment>; assigned: Rows<Shipment>; invoices: Rows<Invoice>; payouts: Payout[]; items: AttentionItem[] };
+type Work = { bids: Rows<CarrierBid>; transit: Rows<Shipment>; assigned: Rows<Shipment>; invoices: Rows<Invoice>; payouts: Payout[]; items: AttentionItem[] };
 type View = { profile: CarrierProfile; work?: Work };
 
-async function nextCheckpoint(shipment: Shipment, load: Load, signal: AbortSignal): Promise<AttentionItem> {
+async function nextCheckpoint(shipment: Shipment, load: CarrierBid["load"], signal: AbortSignal): Promise<AttentionItem> {
   const last = shipment.status === "IN_TRANSIT" ? undefined : (await readCheckpoints(shipment.id, signal)).at(-1)?.kind;
   const proof = shipment.deliveryArrivedAt !== null;
   const title = proof ? "Upload proof of delivery" : shipment.status === "IN_TRANSIT" ? "Record your arrival at delivery"
@@ -40,22 +40,24 @@ async function nextCheckpoint(shipment: Shipment, load: Load, signal: AbortSigna
 async function readView(signal: AbortSignal): Promise<View> {
   const { data: profile } = await apiFetch<CarrierProfile>("/carriers/me", { signal });
   if (profile.verificationStatus !== "APPROVED") return { profile };
-  const [bids, transit, assigned, invoices, payouts] = await Promise.all([
-    readAll<Bid>("/bids?status=ACTIVE", signal), readAll<Shipment>("/shipments?status=IN_TRANSIT", signal), readAll<Shipment>("/shipments?status=ASSIGNED", signal),
+  const [bids, booked, transit, assigned, invoices, payouts] = await Promise.all([
+    readAll<CarrierBid>("/bids?status=ACTIVE", signal), readAll<CarrierBid>("/bids?status=ACCEPTED", signal),
+    readAll<Shipment>("/shipments?status=IN_TRANSIT", signal), readAll<Shipment>("/shipments?status=ASSIGNED", signal),
     readAll<Invoice>("/invoices?status=ISSUED", signal), apiFetch<Payout[]>("/payout-statements?limit=5", { signal }),
   ]);
-  const loadOf = async (id: string) => (await apiFetch<Load>(`/loads/${id}`, { signal })).data;
+  // The load of a shipment comes with the bid that won it. Only a carrier with more accepted bids than one list holds can miss one.
+  const loads = new Map(booked.rows.map(({ id, load }) => [id, load]));
+  const loadOf = async ({ acceptedBidId, loadId }: Shipment) => loads.get(acceptedBidId) ?? (await apiFetch<Load>(`/loads/${loadId}`, { signal })).data;
   // The newest counteroffers and the shipments furthest along come first.
   const countered = bids.rows.filter((bid) => bid.currentOffer.authorRole === "SHIPPER");
   const moving = [...transit.rows, ...assigned.rows];
   const shownOffers = countered.slice(0, Math.max(maxItems - moving.length, maxItems / 2));
   const items = await Promise.all([
-    ...shownOffers.map(async (bid): Promise<AttentionItem> => {
-      const load = await loadOf(bid.loadId);
-      return { key: bid.id, icon: MessageSquareText, primary: true, title: `Shipper countered at ${formatRate(bid.currentOffer.amountCents)}`,
-        detail: `${load.description}, ${load.pickupCity} to ${load.deliveryCity}`, action: "Review offer", href: `/carrier/loads/${load.id}` };
-    }),
-    ...moving.slice(0, maxItems - shownOffers.length).map(async (shipment) => nextCheckpoint(shipment, await loadOf(shipment.loadId), signal)),
+    ...shownOffers.map(({ id, loadId, load, currentOffer }): AttentionItem => ({
+      key: id, icon: MessageSquareText, primary: true, title: `Shipper countered at ${formatRate(currentOffer.amountCents)}`,
+      detail: `${load.description}, ${load.pickupCity} to ${load.deliveryCity}`, action: "Review offer", href: `/carrier/loads/${loadId}`,
+    })),
+    ...moving.slice(0, maxItems - shownOffers.length).map(async (shipment) => nextCheckpoint(shipment, await loadOf(shipment), signal)),
   ]);
   return { profile, work: { bids, transit, assigned, invoices, payouts: payouts.data, items } };
 }
@@ -125,7 +127,7 @@ export function CarrierOverview() {
     </StatStrip>
     <div className="mt-5 flex flex-wrap items-stretch gap-5">
       <Attention items={items} empty="Counteroffers and the next checkpoint of each shipment show up here." />
-      <LiveTile shipment={next} role="carrier" onUpdate={refresh} empty="Once you record a pickup, the route shows here." />
+      <LiveTile id={next?.id} role="carrier" onUpdate={refresh} empty="Once you record a pickup, the route shows here." />
     </div>
     <ListPanel title="Latest payouts" href="/carrier/payout-statements" link="All payouts">
       {payouts.length ? <ListTable label="Latest payouts" columns={payoutColumns} rows={payouts} />

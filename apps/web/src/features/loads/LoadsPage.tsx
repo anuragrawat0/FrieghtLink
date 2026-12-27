@@ -16,7 +16,7 @@ import type { Load, LoadRole, LoadStatus } from "./types";
 
 const events = {
   shipper: ["bid:updated", "load:assigned", "invoice:updated"],
-  carrier: ["bid:updated", "load:assigned", "carrier:verificationChanged"],
+  carrier: ["bid:updated", "load:assigned", "load:availability", "carrier:verificationChanged"],
 };
 const filters = [["", "All"], ["DRAFT", "Drafts"], ["OPEN", "Open"], ["ASSIGNED", "Assigned"], ["COMPLETED", "Completed"], ["CANCELLED", "Cancelled"]] as const;
 

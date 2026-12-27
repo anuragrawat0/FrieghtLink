@@ -1,10 +1,10 @@
 import type { FastifyInstance } from "fastify";
-import { Prisma, type BidStatus, type Load } from "../../generated/prisma/client.js";
+import { Prisma, type BidStatus, type Load, type Role } from "../../generated/prisma/client.js";
 import type { AuthenticatedUser } from "../../plugins/auth.js";
 import { AppError } from "../../shared/errors.js";
 import { withSerializableTransaction } from "../../shared/transactions.js";
 import { isCarrierApproved, readApprovedCarrierId } from "../carriers/service.js";
-import { assignLoad, readLoadForBids, toLoadDto } from "../loads/service.js";
+import { assignLoad, readLoadForBids, readLoadSummaries, toLoadDto } from "../loads/service.js";
 import { createAssignment, readAssignment, toShipmentDto } from "../shipments/service.js";
 
 export type BidQuery = { limit?: number; offset?: number; status?: BidStatus; loadId?: string };
@@ -27,6 +27,14 @@ function currentOffer(bid: BidRow, offers: OfferRow[]) {
   const offer = offers.find(({ revision }) => revision === bid.currentRevision);
   if (!offer) throw new Error("The bid's current offer is missing.");
   return offer;
+}
+
+type Price = { amountCents: number; authorRole: Role };
+
+/** The carrier has answered the shipper's price with the same price. The shipper still has to confirm. */
+export function isAgreed(status: BidStatus, current: Price, previous?: Price) {
+  return status === "ACTIVE" && current.authorRole === "CARRIER"
+    && previous?.authorRole === "SHIPPER" && previous.amountCents === current.amountCents;
 }
 
 function toBidDto(bid: BidRow, offer: OfferRow) {
@@ -86,22 +94,23 @@ function emitBidUpdate(
   app.emitToUser(carrierUserId, "bid:updated", payload);
 }
 
-async function listBids(db: Prisma.TransactionClient, where: Prisma.BidWhereInput, { limit = 20, offset = 0 }: BidQuery) {
+/** One page of bids, each with its current offer and the one before it. */
+async function readBidPage(db: Prisma.TransactionClient, where: Prisma.BidWhereInput, { limit = 20, offset = 0 }: BidQuery) {
   const rows = await db.bid.findMany({
     where, include: { carrierProfile: carrier },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: offset, take: limit + 1,
   });
   const page = rows.slice(0, limit);
   const offers = page.length ? await db.bidOffer.findMany({
-    where: { OR: page.map(({ id, currentRevision }) => ({ bidId: id, revision: currentRevision })) },
+    where: { OR: page.map(({ id, currentRevision }) => ({ bidId: id, revision: { in: [currentRevision, currentRevision - 1] } })) },
     include: { author },
   }) : [];
-  const offersByBid = new Map(offers.map((offer) => [offer.bidId, offer]));
+  const offersByRevision = new Map(offers.map((offer) => [`${offer.bidId} ${offer.revision}`, offer]));
   return {
     data: page.map((bid) => {
-      const offer = offersByBid.get(bid.id);
+      const offer = offersByRevision.get(`${bid.id} ${bid.currentRevision}`);
       if (!offer) throw new Error("The bid's current offer is missing.");
-      return toBidDto(bid, offer);
+      return { bid: toBidDto(bid, offer), previous: offersByRevision.get(`${bid.id} ${bid.currentRevision - 1}`) };
     }),
     meta: { limit, offset, hasMore: rows.length > limit },
   };
@@ -111,12 +120,52 @@ export async function listLoadBids(db: Prisma.TransactionClient, user: Authentic
   if (user.role !== "SHIPPER" && user.role !== "ADMIN") throw forbidden();
   const load = await readLoadForBids(db, loadId);
   if (user.role === "SHIPPER" && load.shipperId !== user.id) throw notFound();
-  return listBids(db, { loadId, status: query.status }, query);
+  const { data, meta } = await readBidPage(db, { loadId, status: query.status }, query);
+  return { data: data.map(({ bid }) => bid), meta };
 }
 
 export async function listOwnBids(db: Prisma.TransactionClient, user: AuthenticatedUser, query: BidQuery) {
   if (user.role !== "CARRIER") throw forbidden();
-  return listBids(db, { carrierProfile: { userId: user.id }, loadId: query.loadId, status: query.status }, query);
+  const { data, meta } = await readBidPage(db, { carrierProfile: { userId: user.id }, loadId: query.loadId, status: query.status }, query);
+  const loads = await readLoadSummaries(db, data.map(({ bid }) => bid.loadId));
+  return {
+    data: data.map(({ bid, previous }) => ({
+      ...bid, agreed: isAgreed(bid.status, bid.currentOffer, previous && toOfferDto(previous)), load: loads.get(bid.loadId)!,
+    })),
+    meta,
+  };
+}
+
+const overviewOffers = 5;
+type OverviewRow = {
+  bidId: string; loadId: string; firstBid: boolean; carrierDisplayName: string; amountCents: number; authorRole: Role;
+  previousCents: number | null; previousRole: Role | null; loadDescription: string; pickupCity: string; deliveryCity: string;
+};
+
+/** The active bids on a shipper's open loads, and the first offers that wait for an answer. Those with an agreed price come first. */
+export async function readBidOverview(db: Prisma.TransactionClient, shipperId: string) {
+  // One query, because Prisma would split the relations into several and the bids into batches.
+  const rows = await db.$queryRaw<OverviewRow[]>`
+    SELECT b.id AS "bidId", b."loadId", u."displayName" AS "carrierDisplayName",
+           o."amountCents", a.role::text AS "authorRole", p."amountCents" AS "previousCents", pa.role::text AS "previousRole",
+           b."currentRevision" = 1 AND COUNT(*) OVER (PARTITION BY b."loadId") = 1 AS "firstBid",
+           l.description AS "loadDescription", l."pickupCity", l."deliveryCity"
+    FROM "Bid" b
+    JOIN "Load" l ON l.id = b."loadId"
+    JOIN "CarrierProfile" c ON c.id = b."carrierProfileId"
+    JOIN "User" u ON u.id = c."userId"
+    JOIN "BidOffer" o ON o."bidId" = b.id AND o.revision = b."currentRevision"
+    JOIN "User" a ON a.id = o."authorUserId"
+    LEFT JOIN "BidOffer" p ON p."bidId" = b.id AND p.revision = b."currentRevision" - 1
+    LEFT JOIN "User" pa ON pa.id = p."authorUserId"
+    WHERE l."shipperId" = ${shipperId}::uuid AND l.status = 'OPEN' AND b.status = 'ACTIVE'
+    ORDER BY l."createdAt" DESC, l.id DESC, b."createdAt" DESC, b.id DESC`;
+  const waiting = rows.filter(({ authorRole }) => authorRole === "CARRIER").map(({ authorRole, previousCents, previousRole, ...offer }) => {
+    const previous = previousCents !== null && previousRole !== null ? { amountCents: previousCents, authorRole: previousRole } : undefined;
+    return { ...offer, agreed: isAgreed("ACTIVE", { amountCents: offer.amountCents, authorRole }, previous) };
+  });
+  const offers = [...waiting.filter(({ agreed }) => agreed), ...waiting.filter(({ agreed }) => !agreed)].slice(0, overviewOffers);
+  return { active: rows.length, waiting: waiting.length, offers };
 }
 
 export async function readBid(db: Prisma.TransactionClient, user: AuthenticatedUser, id: string) {
@@ -217,6 +266,7 @@ export async function acceptBid(app: FastifyInstance, user: AuthenticatedUser, i
     const payload = { loadId: load.id, shipmentId: shipment.id, bidId: bid.id, status: "ASSIGNED" } as const;
     app.emitToUser(load.shipperId, "load:assigned", payload);
     app.emitToUser(bid.carrierProfile.user.id, "load:assigned", payload);
+    await app.emitLoadAvailability({ loadId: load.id, status: "ASSIGNED" });
   }
   return { load: toLoadDto(load), bid: toBidDto(bid, currentOffer(bid, bid.offers)), shipment: toShipmentDto(shipment) };
 }
