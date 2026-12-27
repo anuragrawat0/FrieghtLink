@@ -117,3 +117,40 @@ it("reaches nobody when no connected carrier is approved, and never fails the ch
     read.mockRestore();
   }
 });
+
+it("does not deliver to a session past its expiry while its disconnect timer is delayed", async () => {
+  const expired = await account("CARRIER");
+  // Wall time can advance independently of pending timers, e.g. when a local server resumes.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(Date.now() + 3_601_000);
+    const current = await account("CARRIER");
+    const shipper = await account("SHIPPER");
+    const loadId = await draft(shipper);
+    await shipper.post(`/loads/${loadId}/publish`);
+    await vi.waitFor(() => expect(current.heard).toEqual([{ loadId, status: "OPEN" }]));
+    expect(expired.heard).toEqual([]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("announces only the committed publish when the first transaction rolls back and retries", async () => {
+  const shipper = await account("SHIPPER");
+  const carrier = await account("CARRIER");
+  const loadId = await draft(shipper);
+  const transaction = app.prisma.$transaction.bind(app.prisma);
+  const attempts = vi.spyOn(app.prisma, "$transaction").mockImplementationOnce((run, options) =>
+    transaction(async (tx) => {
+      await run(tx);
+      throw Object.assign(new Error("Serialization failure"), { code: "40001" });
+    }, options));
+  try {
+    await shipper.post(`/loads/${loadId}/publish`);
+    expect(attempts).toHaveBeenCalledTimes(2);
+    await settle();
+    expect(carrier.heard).toEqual([{ loadId, status: "OPEN" }]);
+  } finally {
+    attempts.mockRestore();
+  }
+});

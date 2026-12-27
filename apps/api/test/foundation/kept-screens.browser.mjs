@@ -837,3 +837,123 @@ test("a rejected time is refreshed on retry after a definitive 422", { timeout: 
   assert.ok(Date.parse(JSON.parse(posts[1].body).occurredAt) <= Date.now(), "Retry still sent the rejected future time");
   assert.equal(tab.count("GET /health"), 2);
 });
+
+test("an overview prefetch of the last shipper cannot populate the next shipper's overview", { timeout: 30_000 }, async () => {
+  const key = "GET /overview";
+  const tab = await openTab({ routes: {
+    [key]: ({ email }) => ({ json: { data: { ...emptyOverview.json.data, openLoads: 1, recentLoads: [load(people[email])] } } }),
+  } });
+  const { page } = tab;
+  await tab.open("/shipper/invoices");
+  await page.getByText("No invoices yet").waitFor();
+  const release = tab.hold(key);
+  await tab.menu("Overview").hover();
+  while (!tab.count(key)) await page.waitForTimeout(20);
+  await tab.signOut();
+  await tab.watchFor(people["a@example.test"]);
+  await tab.signIn("b@example.test");
+  release();
+  await page.getByText(people["b@example.test"]).waitFor();
+  assert.equal(await tab.flashes(), 0);
+});
+
+test("a 401 ends the shipper overview before the same tab opens a carrier overview", { timeout: 30_000 }, async () => {
+  const secret = "Private shipper freight";
+  const tab = await openTab({ routes: {
+    "GET /overview": { json: { data: { ...emptyOverview.json.data, openLoads: 1, recentLoads: [load(secret)] } } },
+    "GET /carriers/me": { json: { data: { verificationStatus: "DRAFT" } } },
+  } });
+  const { page } = tab;
+  await tab.open("/shipper");
+  await page.getByText(secret).waitFor();
+  tab.routes["GET /users/me"] = refusal(401, "UNAUTHENTICATED", "Session expired.");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.getByRole("heading", { name: "Sign in", level: 1 }).waitFor();
+  await tab.watchFor(secret);
+  const email = "b@example.test";
+  const user = { email, id: email, displayName: `Name of ${email}`, role: "CARRIER" };
+  tab.routes["GET /users/me"] = { json: { data: user } };
+  tab.routes["POST /auth/login"] = { json: { data: { user, accessToken: `token:${email}` } } };
+  const release = tab.hold("GET /carriers/me");
+  await tab.signIn(email);
+  await page.waitForTimeout(300);
+  release();
+  await page.getByText("Finish your profile to start bidding").waitFor();
+  assert.equal(await tab.flashes(), 0);
+  assert.deepEqual(tab.problems, []);
+});
+
+test("the last open load on page two disappears during a live refresh without a stale pager", { timeout: 30_000 }, async () => {
+  const first = Array.from({ length: 20 }, (_, i) => load(`Row ${i}`, { id: crypto.randomUUID() }));
+  let second = [load("Final pallet")];
+  const tab = await openTab({ role: "CARRIER", socket: true, routes: {
+    "GET /carriers/me": { json: { data: { verificationStatus: "APPROVED" } } },
+    "GET /loads": ({ search }) => search.get("offset") === "20" ? list(second) : list(first, second.length > 0),
+  } });
+  const { page } = tab;
+  await tab.open("/carrier/loads");
+  const pager = page.getByRole("navigation", { name: "Pages of loads" });
+  await pager.getByRole("button", { name: "Next" }).click();
+  await page.getByText("Final pallet").waitFor();
+  await pager.getByText("21 to 21").waitFor();
+  second = [];
+  tab.emit(["load:availability", { loadId: ids.load, status: "CANCELLED" }]);
+  await page.getByText("Nothing on this page").waitFor();
+  await page.waitForTimeout(400);
+  assert.equal(await page.getByRole("table").count(), 0);
+  assert.equal(await pager.getByText("21 to 21").count(), 0);
+  assert.ok(await pager.getByRole("button", { name: "Next" }).isDisabled());
+  await pager.getByRole("button", { name: "Previous" }).click();
+  await page.getByText("Row 0", { exact: true }).waitFor();
+  await pager.waitFor({ state: "hidden" });
+});
+
+test("a live refresh during a filter change still answers the selected filter", { timeout: 30_000 }, async () => {
+  let open = true;
+  const tab = await openTab({ socket: true, routes: { "GET /loads": ({ search }) =>
+    list(search.get("status") === "OPEN" ? (open ? [load("Stale open row")] : []) : [load("All statuses")], false) } });
+  const { page } = tab;
+  await tab.open("/shipper/loads");
+  await page.getByText("All statuses").waitFor();
+  await page.waitForTimeout(500);
+  const routes = tab.routes;
+  const normal = routes["GET /loads"];
+  const release = tab.hold("GET /loads");
+  const filter = page.getByRole("group", { name: "Status" }).getByRole("button", { name: "Open", exact: true });
+  await filter.click();
+  while (!tab.requests.some(({ search }) => search.get("status") === "OPEN")) await page.waitForTimeout(20);
+  routes["GET /loads"] = normal;
+  open = false;
+  tab.emit(["load:assigned", { loadId: ids.load, status: "ASSIGNED" }]);
+  await page.getByText("No loads with this status").waitFor();
+  release();
+  await page.waitForTimeout(400);
+  assert.equal(await filter.getAttribute("aria-pressed"), "true");
+  assert.equal(await page.getByRole("table").count(), 0);
+  assert.equal(await page.getByRole("navigation", { name: "Pages of loads" }).count(), 0);
+});
+
+test("a load closed while a carrier opens its row cannot still offer bidding", { timeout: 30_000 }, async () => {
+  const item = load("Closing freight");
+  const detail = `GET /loads/${item.id}`;
+  const tab = await openTab({ role: "CARRIER", socket: true, routes: {
+    "GET /carriers/me": { json: { data: { verificationStatus: "APPROVED" } } },
+    "GET /loads": list([item]), [detail]: { json: { data: item } }, "GET /bids": list([]),
+  } });
+  const { page } = tab;
+  await tab.open("/carrier/loads");
+  await page.getByText("Closing freight").waitFor();
+  await page.waitForTimeout(500);
+  // The API already read OPEN, but its response is still in flight when the shipper cancels.
+  const release = tab.hold(detail);
+  await page.getByRole("row").filter({ hasText: "Closing freight" }).getByRole("link").click();
+  while (!tab.count(detail)) await page.waitForTimeout(20);
+  tab.routes["GET /loads"] = list([]);
+  tab.routes[detail] = refusal(404, "NOT_FOUND", "The load was not found.");
+  tab.emit(["load:availability", { loadId: item.id, status: "CANCELLED" }]);
+  await page.waitForTimeout(300);
+  release();
+  await page.waitForTimeout(800);
+  assert.equal(await page.getByRole("button", { name: "Place bid" }).isVisible(), false, "A cancelled load still offers Place bid");
+  await page.getByRole("alert").waitFor();
+});

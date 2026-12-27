@@ -5,6 +5,8 @@ import { buildApp } from "../../src/app.js";
 import { readConfig } from "../../src/config.js";
 import type { LoadStatus, Role } from "../../src/generated/prisma/client.js";
 import { issueInvoice } from "../../src/modules/billing/service.js";
+import * as bids from "../../src/modules/bids/service.js";
+import * as loads from "../../src/modules/loads/service.js";
 import { requireTestDatabaseUrl } from "../setup/database.js";
 
 const prefix = `overview-${randomUUID()}-`;
@@ -185,5 +187,51 @@ it("runs the same number of queries for any number of loads and bids", async () 
     expect(await countQueries(() => get(carriers[0], "/bids?limit=20"))).toBe(onePage);
   } finally {
     query.mockRestore();
+  }
+});
+
+it("counts beyond 100 loads and invoices without including paid or cancelled records", async () => {
+  const [owner, other, carrier] = [await account("SHIPPER"), await account("SHIPPER"), await account("CARRIER")];
+  for (let i = 0; i < 101; i++) {
+    await addBid(owner, carrier, (await addLoad(owner)).id, [100_000]);
+    await addInvoice(owner, carrier, 30_000_001);
+  }
+  const paid = await addInvoice(owner, carrier, 200_000);
+  await app.prisma.invoice.update({ where: { id: paid.invoice.id }, data: { status: "PAID", paidAt: new Date() } });
+  await addBid(owner, carrier, (await addLoad(owner, "CANCELLED")).id, [100_000], "CLOSED");
+  await addBid(other, carrier, (await addLoad(other)).id, [130_000, 115_000, 115_000]);
+  await addInvoice(other, carrier, 33_333);
+  const result = await overview(owner);
+  expect(result).toMatchObject({ openLoads: 101, activeBids: 101, completedLoads: 102, unpaidInvoices: 101,
+    amountToPayCents: 3_030_000_101, punctuality: { arrivals: 102, onTime: 102 }, attention: { offerCount: 101 } });
+  expect(result.attention.offers).toHaveLength(5);
+  expect(result.attention.invoices).toHaveLength(2);
+  expect(result.recentLoads).toEqual((await get(owner, "/loads?limit=5")).json().data);
+});
+
+it("a cancellation during GET /overview cannot leave active bids on zero open loads", async () => {
+  const [owner, carrier] = [await account("SHIPPER"), await account("CARRIER")];
+  const load = await addLoad(owner);
+  await addBid(owner, carrier, load.id, [100_000]);
+  // Delay the load queries until a real cancellation commits after the bid query.
+  const readBids = bids.readBidOverview;
+  const readLoads = loads.readLoadOverview;
+  const read = Promise.withResolvers<void>();
+  const bidSpy = vi.spyOn(bids, "readBidOverview").mockImplementationOnce(async (...args) => {
+    try { return await readBids(...args); } finally { read.resolve(); }
+  });
+  const loadSpy = vi.spyOn(loads, "readLoadOverview").mockImplementationOnce(async (...args) => {
+    await read.promise;
+    const response = await app.inject({ method: "POST", url: `/api/v1/loads/${load.id}/cancel`, headers: owner.headers });
+    expect(response.statusCode).toBe(200);
+    return readLoads(...args);
+  });
+  try {
+    const result = await overview(owner);
+    expect(result.activeBids).toBe(result.openLoads);
+    expect(result.attention.offerCount).toBe(result.openLoads);
+  } finally {
+    bidSpy.mockRestore();
+    loadSpy.mockRestore();
   }
 });

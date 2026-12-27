@@ -10,7 +10,9 @@ const after = (milliseconds: number) => new Date(arrival.getTime() + millisecond
 
 it.each([
   [90 * minute, 0, 0],
+  [120 * minute, 0, 0],
   [120 * minute + 999, 0, 0],
+  [120 * minute + 1_000, 1, 2],
   [120 * minute + 1_999, 1, 2],
   [150 * minute, 1_800, 2_500],
   [120 * minute + 604_800_000, 604_800, 840_000],
